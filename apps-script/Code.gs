@@ -10,10 +10,6 @@
  * dan menerima JSON. Kalau gagal, balasan berisi { error: "pesan" }.
  */
 
-// ID file Google Sheets. Kosongkan kalau skrip ini ditempel lewat Extensions > Apps Script
-// di dalam file Sheets-nya. Isi kalau skrip berdiri sendiri (proyek Apps Script terpisah).
-const SPREADSHEET_ID = '';
-
 const TZ = 'Asia/Makassar'; // WITA
 const UMUR_TOKEN_JAM = 12;
 const MAKS_GAGAL_LOGIN = 5;
@@ -619,10 +615,9 @@ function idDrive_(url) {
 // ============================================================
 // UTILITAS SHEETS
 // ============================================================
-let ss__ = null;
+// File Sheets tempat skrip ini ditempel (Extensions > Apps Script)
 function ss_() {
-  if (!ss__) ss__ = SPREADSHEET_ID ? SpreadsheetApp.openById(SPREADSHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
-  return ss__;
+  return SpreadsheetApp.getActiveSpreadsheet();
 }
 
 function sheet_(nama) {

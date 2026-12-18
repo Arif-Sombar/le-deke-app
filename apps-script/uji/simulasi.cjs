@@ -45,7 +45,7 @@ function buatBackend(pathKode) {
   const b64ws = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
   const ctx = {
     console,
-    SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ss, flush() {} },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() {} },
     Utilities: {
       formatDate: fmt,
       getUuid: () => crypto.randomUUID(),
