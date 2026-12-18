@@ -10,6 +10,10 @@
  * dan menerima JSON. Kalau gagal, balasan berisi { error: "pesan" }.
  */
 
+// ID file Google Sheets. Kosongkan kalau skrip ini ditempel lewat Extensions > Apps Script
+// di dalam file Sheets-nya. Isi kalau skrip berdiri sendiri (proyek Apps Script terpisah).
+const SPREADSHEET_ID = '';
+
 const TZ = 'Asia/Makassar'; // WITA
 const UMUR_TOKEN_JAM = 12;
 const MAKS_GAGAL_LOGIN = 5;
@@ -57,7 +61,7 @@ const CONFIG_AWAL = [
 // SETUP (jalankan sekali dari editor Apps Script)
 // ============================================================
 function setup() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = ss_();
   ss.setSpreadsheetTimeZone(TZ);
 
   Object.keys(TABEL).forEach(function (nama) {
@@ -575,7 +579,7 @@ function folderFoto_(sub) {
     // Buat "Le-Deke Foto" di folder yang sama dengan file Sheets ini (kalau bisa), bukan di root Drive
     let tempat = null;
     try {
-      const parents = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId()).getParents();
+      const parents = DriveApp.getFileById(ss_().getId()).getParents();
       if (parents.hasNext()) tempat = parents.next();
     } catch (err) { tempat = null; }
     const ada = tempat ? tempat.getFoldersByName('Le-Deke Foto') : null;
@@ -615,8 +619,14 @@ function idDrive_(url) {
 // ============================================================
 // UTILITAS SHEETS
 // ============================================================
+let ss__ = null;
+function ss_() {
+  if (!ss__) ss__ = SPREADSHEET_ID ? SpreadsheetApp.openById(SPREADSHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
+  return ss__;
+}
+
 function sheet_(nama) {
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(nama);
+  const sh = ss_().getSheetByName(nama);
   if (!sh) throw new Error('Tab "' + nama + '" tidak ada. Jalankan fungsi setup di Apps Script.');
   return sh;
 }
