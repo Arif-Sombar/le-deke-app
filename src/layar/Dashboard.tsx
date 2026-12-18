@@ -155,7 +155,7 @@ export default function Dashboard({ sesi, pindah, keluar }: PropsLayar) {
           <button type="button" disabled={pulangPending} onClick={() => void pulang()} className="w-full rounded-xl" style={{ height: 48, border: '1px solid var(--border)', background: '#fff', fontWeight: 600, color: 'var(--text2)' }}>
             {pulangPending ? 'Menyimpan...' : 'Saya Pulang Sekarang'}
           </button>
-          <div style={{ fontSize: 11, color: 'var(--text2)', textAlign: 'center', marginTop: 6 }}>
+          <div style={{ fontSize: 12, color: 'var(--text2)', textAlign: 'center', marginTop: 6 }}>
             Tekan saat selesai bekerja. Selama belum ditekan, Anda ikut mendapat bagian dari setiap mobil.
           </div>
         </div>

@@ -48,6 +48,9 @@ Catatan ini untuk melanjutkan pekerjaan di sesi berikutnya.
   1. Jalankan `setup` sekali dari editor Apps Script. Langkah ini menambah 7 baris config baru.
   2. Isi `pajak_nama`, `pajak_npwp` (diketik sendiri oleh pemilik di Sheets, bukan lewat chat), dan `omzet_luar_aplikasi` (boleh kosong).
   3. Jalankan `tutupAksesFotoLama` hanya setelah HP owner memakai APK baru. Ulangi sampai log menulis "selesai".
+- Perubahan kecil setelah versi 2 (belum terpasang, tidak mendesak): `pengaturanPublik_` kini mengirim
+  persentase bagi hasil (`bagi`) supaya label di menu owner ikut `BAGI`. Aplikasi memakai 40/40/20 kalau
+  backend belum diperbarui, jadi boleh ikut terpasang pada pembaruan backend berikutnya.
 
 ## Ditunda sampai pemilik ada di depan PC
 1. Buat keystore APK.

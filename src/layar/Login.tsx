@@ -76,7 +76,7 @@ export default function Login({ pesanAwal, onMasuk }: { pesanAwal?: string; onMa
       </form>
 
       <div style={{ marginTop: 20, fontSize: 12, color: 'var(--text2)' }}>Lupa PIN? Hubungi owner toko.</div>
-      <div style={{ marginTop: 6, fontSize: 11, color: 'var(--text2)' }}>Versi {VERSI_NAMA}</div>
+      <div style={{ marginTop: 6, fontSize: 12, color: 'var(--text2)' }}>Versi {VERSI_NAMA}</div>
     </div>
   );
 }

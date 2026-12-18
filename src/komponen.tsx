@@ -74,6 +74,16 @@ export function TombolUtama({
   );
 }
 
+// Di bawah tombol simpan yang belum aktif: sebutkan apa yang masih kurang
+export function PetunjukKurang({ kurang }: { kurang: string[] }) {
+  if (kurang.length === 0) return null;
+  return (
+    <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--warning)', fontWeight: 700 }}>
+      Belum lengkap: {kurang.join(', ')}
+    </div>
+  );
+}
+
 export function KotakFoto({ foto, onClick, teks }: { foto: string | null; onClick: () => void; teks: string }) {
   return (
     <button

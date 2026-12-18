@@ -13,7 +13,10 @@ export type Pengaturan = {
   belanjaMaks: number; // 0 = tanpa batas
   versiMinimal: number;
   linkApk: string;
+  bagi?: { pegawai: number; owner: number; kas: number }; // belum ada di deployment lama
 };
+
+export const BAGI_BAWAAN = { pegawai: 0.4, owner: 0.4, kas: 0.2 };
 
 export class ApiError extends Error {
   keluar = false;

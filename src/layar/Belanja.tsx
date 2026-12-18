@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { panggil, pesanError } from '../lib/api';
 import { ambilFoto } from '../lib/foto';
 import { rupiah } from '../lib/harga';
-import { Halaman, Judul, KotakError, KotakFoto, TombolTeks, TombolUtama, gayaInput, gayaLabel } from '../komponen';
+import { Halaman, Judul, KotakError, KotakFoto, PetunjukKurang, TombolTeks, TombolUtama, gayaInput, gayaLabel } from '../komponen';
 import type { PropsLayar } from '../navigasi';
 
 // Belanja sebesar ini atau lebih dikonfirmasi dulu (mencegah salah ketik nol)
@@ -45,12 +45,18 @@ export default function Belanja({ pengaturan, pindah }: PropsLayar) {
   }
 
   const siap = kategori !== '' && angka > 0 && !lewatBatas && keterangan.trim().length >= 2 && Boolean(foto);
+  const kurang = [
+    kategori === '' && 'kategori',
+    !(angka > 0) && 'nominal',
+    keterangan.trim().length < 2 && 'keterangan',
+    !foto && 'foto struk',
+  ].filter(Boolean) as string[];
 
   return (
     <Halaman>
       <Judul teks="Catat Belanja" kanan={<TombolTeks onClick={() => pindah({ nama: 'dashboard' })}>Batal</TombolTeks>} />
 
-      <div style={{ fontSize: 12, color: 'var(--text2)', background: '#FFF8E6', padding: '8px 12px', borderRadius: 8 }}>
+      <div style={{ fontSize: 12, color: 'var(--text2)', background: 'var(--warning-bg)', padding: '8px 12px', borderRadius: 8 }}>
         Uang belanja diambil dari kas.
       </div>
 
@@ -101,6 +107,7 @@ export default function Belanja({ pengaturan, pindah }: PropsLayar) {
 
       <KotakError pesan={error} />
       <TombolUtama siap={siap} pending={pending} onClick={() => void simpan()}>Simpan Belanja</TombolUtama>
+      <PetunjukKurang kurang={siap || pending ? [] : kurang} />
     </Halaman>
   );
 }

@@ -3,7 +3,7 @@ import { panggil, pesanError } from '../lib/api';
 import { bacaPlat } from '../lib/bacaPlat';
 import { ambilFoto } from '../lib/foto';
 import { JENIS_LAYANAN, rupiah, type JenisLayanan } from '../lib/harga';
-import { Halaman, Judul, KotakError, KotakFoto, TombolTeks, TombolUtama, gayaInput, gayaLabel } from '../komponen';
+import { Halaman, Judul, KotakError, KotakFoto, PetunjukKurang, TombolTeks, TombolUtama, gayaInput, gayaLabel } from '../komponen';
 import type { HasilCuci, PropsLayar } from '../navigasi';
 
 export default function Cuci({ pengaturan, pindah }: PropsLayar) {
@@ -76,6 +76,12 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
 
   const hargaOk = jenis !== 'custom' || (hargaKhusus > 0 && !lewatBatas);
   const siap = plat.trim().length >= 3 && jenis !== '' && hargaOk && Boolean(foto) && !membaca;
+  const kurang = [
+    !foto && 'foto mobil',
+    plat.trim().length < 3 && 'plat nomor',
+    jenis === '' && 'jenis cuci',
+    jenis === 'custom' && !(hargaKhusus > 0) && 'harga khusus',
+  ].filter(Boolean) as string[];
 
   return (
     <Halaman>
@@ -136,6 +142,7 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
 
       <KotakError pesan={error} />
       <TombolUtama siap={siap} pending={pending} onClick={() => void simpan()}>Simpan &amp; Ambil Nomor Antrian</TombolUtama>
+      <PetunjukKurang kurang={siap || pending || membaca ? [] : kurang} />
     </Halaman>
   );
 }

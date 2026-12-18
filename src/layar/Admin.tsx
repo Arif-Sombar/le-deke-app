@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { panggil, pesanError } from '../lib/api';
+import { BAGI_BAWAAN, panggil, pesanError } from '../lib/api';
 import { hitungUpahPerPegawai } from '../lib/upah';
 import { geserTanggal, jamWita, labelTanggal, tanggalWita } from '../lib/waktu';
 import { labelJenis, rupiah } from '../lib/harga';
@@ -79,7 +79,7 @@ function useFotoBesar() {
   return { id, src, error, buka: (url: string | null) => setId(idDrive(url)), tutup: () => setId(null) };
 }
 
-export default function Admin({ sesi, keluar }: PropsLayar) {
+export default function Admin({ sesi, pengaturan, keluar }: PropsLayar) {
   const [tanggal, setTanggal] = useState(tanggalWita());
   const [data, setData] = useState<DataAdmin | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -138,7 +138,7 @@ export default function Admin({ sesi, keluar }: PropsLayar) {
       {!d ? (
         !error && <div style={{ fontSize: 13, color: 'var(--text2)', textAlign: 'center', padding: 24 }}>Memuat data...</div>
       ) : (
-        <IsiAdmin d={d} mini={mini} bukaFoto={fotoBesar.buka} />
+        <IsiAdmin d={d} mini={mini} bukaFoto={fotoBesar.buka} bagi={pengaturan.bagi ?? BAGI_BAWAAN} />
       )}
       <KartuPajak bulan={tanggal.slice(0, 7)} muatUlang={muatUlang} />
       {fotoBesar.id && <FotoBesar src={fotoBesar.src} error={fotoBesar.error} onTutup={fotoBesar.tutup} />}
@@ -146,7 +146,10 @@ export default function Admin({ sesi, keluar }: PropsLayar) {
   );
 }
 
-function IsiAdmin({ d, mini, bukaFoto }: { d: DataAdmin; mini: Record<string, string>; bukaFoto: (url: string | null) => void }) {
+function IsiAdmin({ d, mini, bukaFoto, bagi }: {
+  d: DataAdmin; mini: Record<string, string>; bukaFoto: (url: string | null) => void; bagi: { pegawai: number; owner: number; kas: number };
+}) {
+  const persen = (x: number) => `${Math.round(x * 100)}%`;
   const gambar = (url: string | null) => mini[idDrive(url) ?? ''] ?? null;
   const total = d.transaksi.reduce((s, t) => s + t.harga, 0);
   const totalPegawai = d.transaksi.reduce((s, t) => s + t.bagian_pegawai, 0);
@@ -171,15 +174,15 @@ function IsiAdmin({ d, mini, bukaFoto }: { d: DataAdmin; mini: Record<string, st
           <div style={{ fontSize: 12, opacity: 0.85 }}>{d.transaksi.length} mobil</div>
         </div>
         <div style={kartu}>
-          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Bagian Owner (40%)</div>
+          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Bagian Owner ({persen(bagi.owner)})</div>
           <div style={{ fontSize: 20, fontWeight: 800 }}>{rupiah(totalOwner)}</div>
         </div>
         <div style={kartu}>
-          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Upah Pegawai (40%)</div>
+          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Upah Pegawai ({persen(bagi.pegawai)})</div>
           <div style={{ fontSize: 20, fontWeight: 800 }}>{rupiah(totalPegawai)}</div>
         </div>
         <div style={kartu}>
-          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Kas masuk (20%)</div>
+          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Kas masuk ({persen(bagi.kas)})</div>
           <div style={{ fontSize: 20, fontWeight: 800 }}>{rupiah(totalKas)}</div>
           <div style={{ fontSize: 12, color: 'var(--text2)' }}>Belanja {rupiah(totalBelanja)}</div>
         </div>
@@ -221,7 +224,7 @@ function IsiAdmin({ d, mini, bukaFoto }: { d: DataAdmin; mini: Record<string, st
                   <div className="text-right">
                     {hadir && (
                       <div style={{
-                        fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, display: 'inline-block', whiteSpace: 'nowrap',
+                        fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 99, display: 'inline-block', whiteSpace: 'nowrap',
                         color: sesuai ? 'var(--success)' : 'var(--danger)', background: sesuai ? 'var(--success-bg)' : 'var(--danger-bg)',
                       }}>
                         {sesuai ? 'Di lokasi' : 'Di luar radius'}
@@ -278,7 +281,7 @@ function IsiAdmin({ d, mini, bukaFoto }: { d: DataAdmin; mini: Record<string, st
         </div>
       </div>
 
-      <div style={{ fontSize: 11, color: 'var(--text2)', textAlign: 'center' }}>
+      <div style={{ fontSize: 12, color: 'var(--text2)', textAlign: 'center' }}>
         Upah dihitung dari jam check-in sampai pegawai menekan Pulang. Foto dihapus otomatis setelah 60 hari; datanya tetap tersimpan di Google Sheets.
       </div>
     </>

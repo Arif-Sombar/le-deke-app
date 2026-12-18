@@ -75,7 +75,7 @@ export default function Checkin({ pindah, keluar }: PropsLayar) {
               {coords ? 'Lokasi terdeteksi' : locError ? 'Lokasi gagal terdeteksi' : 'Mendeteksi lokasi...'}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text2)' }}>
-              {coords ? `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}` : locError ?? 'Mohon tunggu sebentar'}
+              {coords ? 'Jarak ke toko dicek saat check-in' : locError ?? 'Mohon tunggu sebentar'}
             </div>
           </div>
           {locError && (
