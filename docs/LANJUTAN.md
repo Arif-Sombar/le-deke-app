@@ -18,7 +18,8 @@ Catatan ini untuk melanjutkan pekerjaan di sesi berikutnya.
   - 10 `PosterQR.dc.html`: poster QR A5
   - 11 `CatatMobilWarna.dc.html`: catat mobil dengan plat dan warna otomatis
   - 12 `AntrianPegawai.dc.html`: antrian pegawai dengan tombol "Selesai"
-- Layar 8–12 dibuat ulang dengan `python3 docs/mockup/generator/buat.py`.
+- Semua layar (1–12) dibuat ulang dengan `python3 docs/mockup/generator/buat.py`;
+  screenshot: `node docs/mockup/generator/render.cjs <folder mockup> <folder keluaran> [nama ...]`.
 
 ## Keputusan pemilik untuk halaman progres pelanggan
 - Ada 2 tempat cuci, dan pelanggan biasanya menunggu di tempat.
@@ -29,7 +30,9 @@ Catatan ini untuk melanjutkan pekerjaan di sesi berikutnya.
   - desain versi ringkas (layar 8–12) dipakai
   - pegawai **wajib** mengetuk "Selesai" untuk setiap mobil
   - layar 1–7 juga diubah ke gaya ringkas: satu fokus per layar, 3 ukuran huruf, sedikit tulisan.
-    Mockup layar 1–7 belum dibuat ulang; kerjakan dulu sebelum mengubah aplikasi.
+    Mockup layar 1–7 versi ringkas **sudah dibuat** (juga lewat `buat.py`) dan menunggu persetujuan pemilik
+    sebelum aplikasi diubah. Alur pegawai: 1 Masuk → 2 Absen → 3 Beranda → 4 Foto mobil → 11 Isi data
+    → 5 Nomor antrian → 12 Antrian. Ukuran huruf: 13 / 16 / 24, ditambah satu angka utama per layar.
 
 ## Rencana teknis (desain sudah disetujui, siap dikerjakan)
 1. Sheet `transaksi_cuci` mendapat kolom `warna`, `waktu_mulai`, `waktu_selesai`, dan `kode_tempat`.
