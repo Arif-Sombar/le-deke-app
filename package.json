@@ -10,7 +10,8 @@
     "cap:sync": "npm run build && cap sync android",
     "apk:debug": "npm run cap:sync && cd android && ./gradlew assembleDebug",
     "apk:release": "npm run cap:sync && cd android && ./gradlew assembleRelease",
-    "uji:backend": "node apps-script/uji/uji.cjs"
+    "uji:backend": "node apps-script/uji/uji.cjs",
+    "uji:plat": "node uji/plat.uji.ts"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

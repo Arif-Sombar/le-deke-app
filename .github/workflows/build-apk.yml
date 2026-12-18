@@ -27,8 +27,8 @@ jobs:
       - name: Install dependensi
         run: npm ci
 
-      - name: Uji logika backend (Apps Script, disimulasikan)
-        run: npm run uji:backend
+      - name: Uji logika backend (Apps Script, disimulasikan) dan pembaca plat
+        run: npm run uji:backend && npm run uji:plat
 
       - name: Build aplikasi web
         env:

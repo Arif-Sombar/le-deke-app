@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { panggil, pesanError } from '../lib/api';
+import { bacaPlat } from '../lib/bacaPlat';
 import { ambilFoto } from '../lib/foto';
 import { JENIS_LAYANAN, rupiah, type JenisLayanan } from '../lib/harga';
 import { Halaman, Judul, KotakError, KotakFoto, TombolTeks, TombolUtama, gayaInput, gayaLabel } from '../komponen';
@@ -12,14 +13,33 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
   const [foto, setFoto] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Status baca plat otomatis dari foto
+  const [membaca, setMembaca] = useState(false);
+  const [platOtomatis, setPlatOtomatis] = useState<string | null>(null);
+  const [tidakTerbaca, setTidakTerbaca] = useState(false);
 
   async function foto_() {
     setError(null);
+    let f: string | null;
     try {
-      const f = await ambilFoto();
-      if (f) setFoto(f);
+      f = await ambilFoto();
     } catch (e) {
       setError(pesanError(e));
+      return;
+    }
+    if (!f) return;
+    setFoto(f);
+    setTidakTerbaca(false);
+    setMembaca(true);
+    const terbaca = await bacaPlat(f);
+    setMembaca(false);
+    // Jangan timpa plat yang sudah diketik sendiri oleh pegawai
+    const bolehIsi = plat.trim() === '' || plat === platOtomatis;
+    if (terbaca && bolehIsi) {
+      setPlat(terbaca);
+      setPlatOtomatis(terbaca);
+    } else if (!terbaca && bolehIsi) {
+      setTidakTerbaca(true);
     }
   }
 
@@ -43,17 +63,29 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
       <Judul teks="Catat Mobil" kanan={<TombolTeks onClick={() => pindah({ nama: 'dashboard' })}>Batal</TombolTeks>} />
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="plat" style={gayaLabel}>Plat Nomor</label>
-        <input
-          id="plat" type="text" value={plat}
-          onChange={(e) => setPlat(e.target.value.toUpperCase())}
-          placeholder="DH 1234 AB" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
-          style={{ ...gayaInput, height: 52, fontSize: 20, fontWeight: 700, letterSpacing: 1 }}
-        />
+        <div style={gayaLabel}>1. Foto Mobil (wajib) — usahakan plat terlihat jelas</div>
+        <KotakFoto foto={foto} onClick={() => void foto_()} teks="Ketuk untuk foto mobil" />
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <div style={gayaLabel}>Jenis Cuci</div>
+        <label htmlFor="plat" style={gayaLabel}>2. Plat Nomor</label>
+        <input
+          id="plat" type="text" value={plat}
+          onChange={(e) => { setPlat(e.target.value.toUpperCase()); setTidakTerbaca(false); }}
+          placeholder="DH 1234 AB" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
+          style={{ ...gayaInput, height: 52, fontSize: 20, fontWeight: 700, letterSpacing: 1 }}
+        />
+        {membaca && <div style={{ fontSize: 12, color: 'var(--text2)' }}>Membaca plat dari foto...</div>}
+        {!membaca && platOtomatis !== null && plat === platOtomatis && (
+          <div style={{ fontSize: 12, color: 'var(--success)' }}>Terbaca otomatis dari foto. Periksa lagi, ketuk untuk membetulkan.</div>
+        )}
+        {!membaca && tidakTerbaca && (
+          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Plat tidak terbaca dari foto. Silakan ketik manual.</div>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <div style={gayaLabel}>3. Jenis Cuci</div>
         <div className="grid grid-cols-2 gap-2">
           {(Object.keys(JENIS_LAYANAN) as JenisLayanan[]).map((k) => {
             const aktif = jenis === k;
@@ -76,11 +108,6 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
             style={{ ...gayaInput, fontSize: 16 }}
           />
         )}
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <div style={gayaLabel}>Foto Mobil (wajib)</div>
-        <KotakFoto foto={foto} onClick={() => void foto_()} teks="Ketuk untuk foto mobil" />
       </div>
 
       <KotakError pesan={error} />
