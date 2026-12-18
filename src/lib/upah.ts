@@ -6,13 +6,9 @@ export type AbsenRow = {
 export type TrxRow = { id: string; waktu_masuk: string | null; bagian_pegawai: number };
 
 // Upah per mobil dibagi rata ke pegawai yang "aktif" saat mobil dicatat:
-// sudah check-in sebelum mobil dicatat, dan belum pulang (manual / otomatis 17:00 WITA).
-export function hitungUpahPerPegawai(
-  tanggal: string,
-  transaksi: TrxRow[],
-  absensi: AbsenRow[]
-): Map<string, number> {
-  const jam17 = new Date(`${tanggal}T17:00:00+08:00`).getTime();
+// sudah check-in sebelum mobil dicatat, dan belum menekan "Pulang".
+// Pegawai yang tidak menekan "Pulang" dianggap masih bekerja (tidak ada jam tutup otomatis).
+export function hitungUpahPerPegawai(transaksi: TrxRow[], absensi: AbsenRow[]): Map<string, number> {
   const hasil = new Map<string, number>();
 
   for (const t of transaksi) {
@@ -21,7 +17,7 @@ export function hitungUpahPerPegawai(
     const aktif = absensi.filter((a) => {
       if (!a.waktu_checkin) return false;
       const masuk = new Date(a.waktu_checkin).getTime();
-      const keluar = a.waktu_checkout ? new Date(a.waktu_checkout).getTime() : jam17;
+      const keluar = a.waktu_checkout ? new Date(a.waktu_checkout).getTime() : Infinity;
       return masuk <= waktu && keluar > waktu;
     });
     if (aktif.length === 0) continue;

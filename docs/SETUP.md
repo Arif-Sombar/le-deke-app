@@ -33,6 +33,11 @@ Susunannya:
 | `radius_meter` | Jarak maksimal check-in dari toko. Bawaannya 150. |
 | `harga_full`, `harga_luar_saja`, `harga_bus` | Harga cuci. **Bisa diubah kapan saja tanpa update APK.** |
 | `kategori_belanja` | Daftar kategori belanja, dipisah koma. |
+| `harga_custom_maks` | Harga Khusus paling besar yang boleh diisi pegawai. Bawaannya 500000. |
+| `belanja_maks` | Nominal satu kali belanja paling besar yang boleh diisi pegawai. Bawaannya 2000000. |
+| `pajak_nama`, `pajak_npwp` | Nama dan NPWP/NIK pemilik, untuk dicetak di laporan pajak PDF. |
+| `pajak_tarif_persen`, `pajak_bebas_omzet` | Tarif PPh Final UMKM (bawaan `0.5`) dan omzet setahun yang tidak dikenai pajak (bawaan `500000000`). Ubah hanya kalau aturannya berubah. |
+| `omzet_luar_aplikasi` | Omzet tahun ini yang tidak tercatat di aplikasi, misalnya bulan-bulan sebelum aplikasi dipakai. Isi per bulan, contoh `2026-01=12000000, 2026-02=15000000`. Penting supaya batas Rp500 juta dihitung benar. |
 | `versi_minimal`, `link_apk` | Untuk update APK (lihat langkah 7). |
 
 **Tab `pegawai`.** Setup sudah membuat dua akun contoh, `owner` dan `budi`, dengan PIN **1234**. **Segera ganti PIN-nya.**
@@ -46,7 +51,7 @@ Susunannya:
 | `status` | `aktif` atau `nonaktif`. Akun nonaktif otomatis keluar dari aplikasi. |
 
 > Jangan mengubah nama tab atau nama kolom di baris 1. Menambah kolom baru di sebelah kanan boleh.
-> Data transaksi sebaiknya tidak diedit manual. Kalau perlu koreksi, edit seperlunya dan **jangan menghapus baris**, karena nomor antrian dihitung dari jumlah baris hari itu.
+> Data transaksi sebaiknya tidak diedit manual. Kalau perlu koreksi, edit seperlunya. Menghapus baris tidak membuat nomor antrian dobel, tetapi kolom `id` jangan diubah karena dipakai untuk mencegah catatan dobel saat sinyal putus.
 
 ## 3. Deploy sebagai Web App
 
@@ -59,6 +64,8 @@ Susunannya:
 5. Untuk mengecek, buka URL itu di browser. Kalau muncul `{"ok":true,"pesan":"API Cuci Mobil Le-Deke aktif."}`, berarti berhasil.
 
 > **Kalau nanti `Code.gs` diubah:** pilih **Deploy → Manage deployments**, klik ikon pensil, ubah *Version* menjadi **New version**, lalu **Deploy**.
+>
+> **Pindah dari versi yang membagikan foto ke publik:** setelah memasang `Code.gs` terbaru, jalankan fungsi **`setup`** sekali (menambah baris config baru), lalu fungsi **`tutupAksesFotoLama`**. Fungsi kedua mencabut akses "siapa saja yang punya link" dari foto lama. Kalau log menulis "Jalankan lagi", jalankan ulang sampai tertulis selesai.
 > Dengan cara ini URL tetap sama. Jangan memakai "New deployment" lagi, karena URL-nya akan berubah dan semua APK harus dibuat ulang.
 
 ## 4. Buat kunci tanda tangan APK (sekali seumur hidup aplikasi)
@@ -126,8 +133,9 @@ Kalau nama file berakhiran `-TES.apk`, artinya secret kunci di langkah 5 belum d
 
 - **Kecepatan:** setiap simpan atau muat butuh sekitar 1–3 detik. Ini wajar untuk Apps Script.
 - **Kuota gratis Google:** sangat cukup untuk beberapa pegawai dan ratusan mobil per hari.
-- **Foto** disimpan di folder Drive **Le-Deke Foto** dengan akses "siapa saja yang punya link boleh melihat", supaya bisa tampil di menu owner. Foto yang lebih tua dari `umur_foto_hari` (bawaan 60 hari) dihapus otomatis setiap jam 03:00 WITA, tetapi barisnya di Sheets tetap ada.
-- **Upah per pegawai** dihitung dari jam check-in dan jam pulang. Pegawai yang tidak menekan "Pulang" dianggap bekerja sampai 17:00 WITA.
+- **Foto** disimpan di folder Drive **Le-Deke Foto** dan **tidak dibagikan** ke siapa pun. Menu owner di aplikasi mengambilnya lewat server setelah login sebagai owner. Foto yang lebih tua dari `umur_foto_hari` (bawaan 60 hari) dipindah ke tempat sampah Drive setiap jam 03:00 WITA (Drive mengosongkannya sendiri setelah 30 hari), tetapi barisnya di Sheets tetap ada.
+- **Pajak (menu owner):** kartu Pajak menampilkan PPh Final UMKM 0,5% per bulan (PP 55/2022 s.t.d.d. PP 20/2026, untuk wajib pajak orang pribadi): omzet kotor, omzet sejak Januari dibanding batas bebas Rp500 juta, PPh yang harus disetor, dan tenggatnya. Angka ini **hanya catatan** dan tidak mengurangi upah pegawai. Tombol **Unduh PDF** membuat rekap untuk kantor pajak; salinannya tersimpan di folder Drive `Le-Deke Foto/laporan_pajak`. Rekap ini bukan bukti setor dan sebaiknya dicocokkan dengan konsultan atau KPP.
+- **Upah per pegawai** dihitung dari jam check-in sampai pegawai menekan "Pulang". Selama belum menekan "Pulang", pegawai dianggap masih bekerja dan ikut mendapat bagian dari setiap mobil.
 - **Login:** setelah 5 kali salah PIN, akun dikunci selama 15 menit. Sesi login berlaku 12 jam.
 
 ## Untuk pengembang

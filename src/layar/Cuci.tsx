@@ -7,7 +7,16 @@ import { Halaman, Judul, KotakError, KotakFoto, TombolTeks, TombolUtama, gayaInp
 import type { HasilCuci, PropsLayar } from '../navigasi';
 
 export default function Cuci({ pengaturan, pindah }: PropsLayar) {
-  const [plat, setPlat] = useState('');
+  // Satu ID per form: kalau tombol Simpan ditekan lagi setelah koneksi putus, server tidak mencatat dua kali
+  const [idKirim] = useState(() => crypto.randomUUID());
+  const [plat, setPlatState] = useState('');
+  // Nilai terbaru untuk dibaca setelah ML Kit selesai (state di dalam fungsi async sudah basi)
+  const platRef = useRef('');
+  const platOtomatisRef = useRef<string | null>(null);
+  function setPlat(v: string) {
+    platRef.current = v;
+    setPlatState(v);
+  }
   const [jenis, setJenis] = useState<JenisLayanan | ''>('');
   const [hargaCustom, setHargaCustom] = useState('');
   const [foto, setFoto] = useState<string | null>(null);
@@ -17,14 +26,6 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
   const [membaca, setMembaca] = useState(false);
   const [platOtomatis, setPlatOtomatis] = useState<string | null>(null);
   const [tidakTerbaca, setTidakTerbaca] = useState(false);
-  // Nilai plat terbaru, karena pegawai bisa mengetik selagi foto masih dibaca
-  const platRef = useRef('');
-  const platOtomatisRef = useRef<string | null>(null);
-
-  function ubahPlat(v: string) {
-    platRef.current = v;
-    setPlat(v);
-  }
 
   async function foto_() {
     setError(null);
@@ -41,11 +42,11 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
     setMembaca(true);
     const terbaca = await bacaPlat(f);
     setMembaca(false);
-    // Jangan timpa plat yang sudah diketik sendiri oleh pegawai
+    // Jangan timpa plat yang sudah diketik sendiri oleh pegawai (termasuk selama foto dibaca)
     const sekarang = platRef.current;
     const bolehIsi = sekarang.trim() === '' || sekarang === platOtomatisRef.current;
     if (terbaca && bolehIsi) {
-      ubahPlat(terbaca);
+      setPlat(terbaca);
       platOtomatisRef.current = terbaca;
       setPlatOtomatis(terbaca);
     } else if (!terbaca && bolehIsi) {
@@ -53,11 +54,19 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
     }
   }
 
+  const hargaKhusus = Number(hargaCustom);
+  const hargaNormalMaks = Math.max(pengaturan.harga.full, pengaturan.harga.luar_saja, pengaturan.harga.bus);
+  const lewatBatas = jenis === 'custom' && pengaturan.hargaCustomMaks > 0 && hargaKhusus > pengaturan.hargaCustomMaks;
+
   async function simpan() {
+    // Salah ketik satu nol langsung menaikkan upah & kas, jadi harga yang jauh di atas normal dikonfirmasi dulu
+    if (jenis === 'custom' && hargaNormalMaks > 0 && hargaKhusus > 2 * hargaNormalMaks) {
+      if (!window.confirm(`Harga khusus ${rupiah(hargaKhusus)} jauh di atas harga biasa. Sudah benar?`)) return;
+    }
     setPending(true);
     setError(null);
     try {
-      const hasil = await panggil<HasilCuci>('catatCuci', { plat, jenis, hargaCustom: Number(hargaCustom), foto });
+      const hasil = await panggil<HasilCuci>('catatCuci', { idKirim, plat, jenis, hargaCustom: hargaKhusus, foto });
       pindah({ nama: 'berhasil', hasil });
     } catch (e) {
       setError(pesanError(e));
@@ -65,8 +74,8 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
     }
   }
 
-  const hargaOk = jenis !== 'custom' || Number(hargaCustom) > 0;
-  const siap = plat.trim().length >= 3 && jenis !== '' && hargaOk && Boolean(foto);
+  const hargaOk = jenis !== 'custom' || (hargaKhusus > 0 && !lewatBatas);
+  const siap = plat.trim().length >= 3 && jenis !== '' && hargaOk && Boolean(foto) && !membaca;
 
   return (
     <Halaman>
@@ -81,7 +90,7 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
         <label htmlFor="plat" style={gayaLabel}>2. Plat Nomor</label>
         <input
           id="plat" type="text" value={plat}
-          onChange={(e) => { ubahPlat(e.target.value.toUpperCase()); setTidakTerbaca(false); }}
+          onChange={(e) => { setPlat(e.target.value.toUpperCase()); setTidakTerbaca(false); }}
           placeholder="DH 1234 AB" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
           style={{ ...gayaInput, height: 52, fontSize: 20, fontWeight: 700, letterSpacing: 1 }}
         />
@@ -99,14 +108,14 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
         <div className="grid grid-cols-2 gap-2">
           {(Object.keys(JENIS_LAYANAN) as JenisLayanan[]).map((k) => {
             const aktif = jenis === k;
-            const harga = k === 'custom' ? null : pengaturan.harga[k];
+            const harga = k === 'custom' || k === 'gratis' ? null : pengaturan.harga[k];
             return (
               <button
-                key={k} type="button" onClick={() => setJenis(k)} className="rounded-xl text-left"
+                key={k} type="button" onClick={() => setJenis(k)} className={k === 'gratis' ? 'rounded-xl text-left col-span-2' : 'rounded-xl text-left'}
                 style={{ padding: '12px 14px', border: aktif ? '2px solid var(--primary)' : '1px solid var(--border)', background: aktif ? '#EEF3FF' : '#fff' }}
               >
                 <div style={{ fontSize: 14, fontWeight: 700 }}>{JENIS_LAYANAN[k]}</div>
-                <div style={{ fontSize: 13, color: 'var(--text2)' }}>{harga ? rupiah(harga) : 'Isi sendiri'}</div>
+                <div style={{ fontSize: 13, color: 'var(--text2)' }}>{k === 'gratis' ? 'Rp0, tanpa bagi hasil' : harga ? rupiah(harga) : 'Isi sendiri'}</div>
               </button>
             );
           })}
@@ -118,8 +127,10 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
             style={{ ...gayaInput, fontSize: 16 }}
           />
         )}
-        {jenis === 'custom' && Number(hargaCustom) > 0 && (
-          <div style={{ fontSize: 12, color: 'var(--text2)' }}>{rupiah(Number(hargaCustom))}</div>
+        {jenis === 'custom' && hargaKhusus > 0 && (
+          <div style={{ fontSize: 12, fontWeight: 600, color: lewatBatas ? 'var(--danger)' : 'var(--text2)' }}>
+            {lewatBatas ? `Paling besar ${rupiah(pengaturan.hargaCustomMaks)}. Kalau memang lebih, minta owner menaikkan batasnya.` : rupiah(hargaKhusus)}
+          </div>
         )}
       </div>
 

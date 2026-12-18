@@ -113,11 +113,29 @@ export function Memuat({ teks = 'Memuat...' }: { teks?: string }) {
   );
 }
 
-export function GambarKecil({ src, link, alt }: { src: string | null; link: string | null; alt: string }) {
-  if (!src || !link) return <div style={{ width: 44, height: 44, borderRadius: 8, background: '#EFEBE0', flexShrink: 0 }} />;
+export function GambarKecil({ src, alt, onClick }: { src: string | null; alt: string; onClick?: () => void }) {
+  if (!src) return <div style={{ width: 44, height: 44, borderRadius: 8, background: '#EFEBE0', flexShrink: 0 }} />;
   return (
-    <a href={link} target="_blank" rel="noreferrer" style={{ flexShrink: 0 }}>
+    <button type="button" onClick={onClick} style={{ flexShrink: 0 }}>
       <img src={src} alt={alt} width={44} height={44} style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8, background: '#EFEBE0' }} />
-    </a>
+    </button>
+  );
+}
+
+// Foto ukuran penuh di atas layar. Ditutup dengan ketuk di mana saja atau tombol kembali.
+export function FotoBesar({ src, error, onTutup }: { src: string | null; error: string | null; onTutup: () => void }) {
+  return (
+    <div
+      onClick={onTutup} role="dialog" aria-modal="true"
+      className="flex flex-col items-center justify-center gap-3"
+      style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,0.88)', padding: 16 }}
+    >
+      {src ? (
+        <img src={src} alt="Foto" style={{ maxWidth: '100%', maxHeight: '85vh', objectFit: 'contain', borderRadius: 8 }} />
+      ) : (
+        <div style={{ color: '#fff', fontSize: 14 }}>{error ?? 'Memuat foto...'}</div>
+      )}
+      <div style={{ color: '#fff', opacity: 0.7, fontSize: 12 }}>Ketuk untuk menutup</div>
+    </div>
   );
 }

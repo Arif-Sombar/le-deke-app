@@ -19,3 +19,10 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Plugin Capacitor dipanggil lewat refleksi (nama kelas & method dari JavaScript).
+# Jaga supaya tidak diganti nama / dibuang saat build rilis (minifyEnabled).
+-keep @com.getcapacitor.annotation.CapacitorPlugin public class * {
+    @com.getcapacitor.PluginMethod public <methods>;
+}
+-keep public class com.ledeke.cucimobil.BacaTeksPlugin { *; }

@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { panggil, pesanError } from '../lib/api';
 import { hitungUpahPerPegawai } from '../lib/upah';
 import { geserTanggal, jamWita, labelTanggal, tanggalWita } from '../lib/waktu';
 import { labelJenis, rupiah } from '../lib/harga';
-import { thumbnailDrive } from '../lib/foto';
-import { GambarKecil, Halaman, KotakError, TombolTeks } from '../komponen';
-import type { PropsLayar } from '../navigasi';
+import { idDrive } from '../lib/foto';
+import { FotoBesar, GambarKecil, Halaman, KotakError, TombolTeks } from '../komponen';
+import { EVENT_KEMBALI, type PropsLayar } from '../navigasi';
+import KartuPajak from './KartuPajak';
 
 type DataAdmin = {
   tanggal: string;
@@ -26,12 +27,64 @@ type DataAdmin = {
 
 const kartu = { background: '#fff', border: '1px solid var(--border)', borderRadius: 16, padding: 16 } as const;
 const baris = { padding: '8px 0', borderBottom: '1px solid var(--border)' } as const;
+const FOTO_PER_MINTA = 20; // sama dengan MAKS_FOTO_PER_MINTA di Code.gs
+
+type HasilFoto = { foto: Record<string, string> };
+
+// Gambar mini dari server (foto di Drive tidak publik). Disimpan selama layar admin terbuka.
+function useGambarMini(d: DataAdmin | null) {
+  const [mini, setMini] = useState<Record<string, string>>({});
+  const diminta = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (!d) return;
+    const urls = [...d.absensi.map((a) => a.foto_stok_kopi), ...d.transaksi.map((t) => t.foto_url), ...d.belanja.map((b) => b.foto_struk)];
+    const ids = [...new Set(urls.map(idDrive).filter((x): x is string => !!x && !diminta.current.has(x)))];
+    if (ids.length === 0) return;
+    ids.forEach((id) => diminta.current.add(id));
+    for (let i = 0; i < ids.length; i += FOTO_PER_MINTA) {
+      const bagian = ids.slice(i, i + FOTO_PER_MINTA);
+      panggil<HasilFoto>('foto', { ids: bagian })
+        .then((h) => setMini((m) => ({ ...m, ...h.foto })))
+        // Gagal (mis. sinyal putus): boleh diminta lagi saat muat ulang
+        .catch(() => bagian.forEach((id) => diminta.current.delete(id)));
+    }
+  }, [d]);
+
+  return mini;
+}
+
+function useFotoBesar() {
+  const [id, setId] = useState<string | null>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    let batal = false;
+    setSrc(null);
+    setError(null);
+    panggil<HasilFoto>('foto', { ids: [id], ukuran: 'besar' })
+      .then((h) => { if (!batal) h.foto[id] ? setSrc(h.foto[id]) : setError('Foto sudah tidak ada (dihapus otomatis).'); })
+      .catch((e) => { if (!batal) setError(pesanError(e)); });
+    // Tombol kembali Android menutup foto, bukan keluar dari aplikasi
+    const kembali = (e: Event) => { e.preventDefault(); setId(null); };
+    window.addEventListener(EVENT_KEMBALI, kembali);
+    return () => {
+      batal = true;
+      window.removeEventListener(EVENT_KEMBALI, kembali);
+    };
+  }, [id]);
+
+  return { id, src, error, buka: (url: string | null) => setId(idDrive(url)), tutup: () => setId(null) };
+}
 
 export default function Admin({ sesi, keluar }: PropsLayar) {
   const [tanggal, setTanggal] = useState(tanggalWita());
   const [data, setData] = useState<DataAdmin | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [memuat, setMemuat] = useState(true);
+  const [muatUlang, setMuatUlang] = useState(0);
 
   const muat = useCallback(async (tgl: string) => {
     setMemuat(true);
@@ -51,6 +104,8 @@ export default function Admin({ sesi, keluar }: PropsLayar) {
 
   const hariIni = data?.hariIni ?? tanggalWita();
   const d = data && data.tanggal === tanggal ? data : null;
+  const mini = useGambarMini(d);
+  const fotoBesar = useFotoBesar();
 
   return (
     <Halaman lebar={960}>
@@ -60,7 +115,7 @@ export default function Admin({ sesi, keluar }: PropsLayar) {
           <div className="truncate" style={{ fontSize: 20, fontWeight: 800 }}>Halo, {sesi.nama}</div>
         </div>
         <div className="flex items-center gap-4" style={{ flexShrink: 0 }}>
-          <TombolTeks disabled={memuat} onClick={() => void muat(tanggal)}>{memuat ? 'Memuat...' : 'Muat ulang'}</TombolTeks>
+          <TombolTeks disabled={memuat} onClick={() => { void muat(tanggal); setMuatUlang((n) => n + 1); }}>{memuat ? 'Memuat...' : 'Muat ulang'}</TombolTeks>
           <TombolTeks onClick={keluar}>Keluar</TombolTeks>
         </div>
       </div>
@@ -83,19 +138,22 @@ export default function Admin({ sesi, keluar }: PropsLayar) {
       {!d ? (
         !error && <div style={{ fontSize: 13, color: 'var(--text2)', textAlign: 'center', padding: 24 }}>Memuat data...</div>
       ) : (
-        <IsiAdmin d={d} />
+        <IsiAdmin d={d} mini={mini} bukaFoto={fotoBesar.buka} />
       )}
+      <KartuPajak bulan={tanggal.slice(0, 7)} muatUlang={muatUlang} />
+      {fotoBesar.id && <FotoBesar src={fotoBesar.src} error={fotoBesar.error} onTutup={fotoBesar.tutup} />}
     </Halaman>
   );
 }
 
-function IsiAdmin({ d }: { d: DataAdmin }) {
+function IsiAdmin({ d, mini, bukaFoto }: { d: DataAdmin; mini: Record<string, string>; bukaFoto: (url: string | null) => void }) {
+  const gambar = (url: string | null) => mini[idDrive(url) ?? ''] ?? null;
   const total = d.transaksi.reduce((s, t) => s + t.harga, 0);
   const totalPegawai = d.transaksi.reduce((s, t) => s + t.bagian_pegawai, 0);
   const totalOwner = d.transaksi.reduce((s, t) => s + t.bagian_owner, 0);
   const totalKas = d.transaksi.reduce((s, t) => s + t.bagian_kas, 0);
   const totalBelanja = d.belanja.reduce((s, b) => s + b.nominal, 0);
-  const upah = hitungUpahPerPegawai(d.tanggal, d.transaksi, d.absensi);
+  const upah = hitungUpahPerPegawai(d.transaksi, d.absensi);
   const tidakTerbagi = totalPegawai - [...upah.values()].reduce((s, v) => s + v, 0);
 
   // Pegawai aktif + siapa pun yang absen hari itu (mis. pegawai yang sudah dinonaktifkan)
@@ -137,7 +195,7 @@ function IsiAdmin({ d }: { d: DataAdmin }) {
 
       {tidakTerbagi > 0.5 && (
         <div style={{ fontSize: 12, color: 'var(--warning)', background: 'var(--warning-bg)', padding: '8px 12px', borderRadius: 8 }}>
-          {rupiah(tidakTerbagi)} dari upah pegawai belum terbagi ke siapa pun, karena mobil dicatat saat tidak ada pegawai aktif (belum check-in atau sudah lewat jam 17:00).
+          {rupiah(tidakTerbagi)} dari upah pegawai belum terbagi ke siapa pun, karena mobil dicatat saat tidak ada pegawai aktif (belum check-in atau sudah menekan Pulang).
         </div>
       )}
 
@@ -151,7 +209,7 @@ function IsiAdmin({ d }: { d: DataAdmin }) {
               const sesuai = a?.status_lokasi === 'sesuai';
               return (
                 <div key={p.username} className="flex items-center gap-3" style={baris}>
-                  <GambarKecil src={hadir ? thumbnailDrive(a!.foto_stok_kopi) : null} link={a?.foto_stok_kopi ?? null} alt="Foto stok kopi" />
+                  <GambarKecil src={hadir ? gambar(a!.foto_stok_kopi) : null} onClick={() => bukaFoto(a!.foto_stok_kopi)} alt="Foto stok kopi" />
                   <div className="flex-grow">
                     <div style={{ fontSize: 14, fontWeight: 700 }}>{p.nama}</div>
                     <div style={{ fontSize: 12, color: 'var(--text2)' }}>
@@ -185,12 +243,11 @@ function IsiAdmin({ d }: { d: DataAdmin }) {
               const jam = jamWita(t.waktu_masuk);
               return (
                 <div key={t.id} className="flex items-center gap-3" style={baris}>
-                  <GambarKecil src={thumbnailDrive(t.foto_url)} link={t.foto_url} alt={`Foto ${t.plat_nomor}`} />
+                  <GambarKecil src={gambar(t.foto_url)} onClick={() => bukaFoto(t.foto_url)} alt={`Foto ${t.plat_nomor}`} />
                   <div className="flex-grow">
                     <div style={{ fontSize: 14, fontWeight: 700 }}>#{t.nomor_antrian} · {t.plat_nomor}</div>
                     <div style={{ fontSize: 12, color: 'var(--text2)' }}>
                       {labelJenis(t.jenis_layanan)} · {jam}{t.dicatat_oleh ? ` · ${t.dicatat_oleh}` : ''}
-                      {jam >= '17:00' && jam !== '-' && <span style={{ color: 'var(--warning)', fontWeight: 700 }}> · lewat 17:00</span>}
                     </div>
                   </div>
                   <div style={{ fontSize: 13, fontWeight: 700 }}>{rupiah(t.harga)}</div>
@@ -207,7 +264,7 @@ function IsiAdmin({ d }: { d: DataAdmin }) {
         <div className="flex flex-col gap-2">
           {d.belanja.map((b) => (
             <div key={b.id} className="flex items-center gap-3" style={baris}>
-              <GambarKecil src={thumbnailDrive(b.foto_struk)} link={b.foto_struk} alt="Foto struk/barang" />
+              <GambarKecil src={gambar(b.foto_struk)} onClick={() => bukaFoto(b.foto_struk)} alt="Foto struk/barang" />
               <div className="flex-grow">
                 <div style={{ fontSize: 14, fontWeight: 700 }}>{b.keterangan}</div>
                 <div style={{ fontSize: 12, color: 'var(--text2)' }}>
@@ -222,7 +279,7 @@ function IsiAdmin({ d }: { d: DataAdmin }) {
       </div>
 
       <div style={{ fontSize: 11, color: 'var(--text2)', textAlign: 'center' }}>
-        Upah per pegawai adalah perkiraan sampai closing jam 17:00. Foto dihapus otomatis setelah 60 hari; datanya tetap tersimpan di Google Sheets.
+        Upah dihitung dari jam check-in sampai pegawai menekan Pulang. Foto dihapus otomatis setelah 60 hari; datanya tetap tersimpan di Google Sheets.
       </div>
     </>
   );

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { EVENT_KELUAR, EVENT_UPDATE, ambilSesi, panggil, pesanError, simpanSesi, type Pengaturan, type Sesi } from './lib/api';
 import { Memuat } from './komponen';
-import type { Layar, PropsLayar } from './navigasi';
+import { EVENT_KEMBALI, type Layar, type PropsLayar } from './navigasi';
 import Login from './layar/Login';
 import Checkin from './layar/Checkin';
 import Dashboard from './layar/Dashboard';
@@ -72,6 +72,7 @@ export default function App() {
   // Tombol "kembali" Android: dari layar form kembali ke dashboard, dari layar utama keluar aplikasi
   useEffect(() => {
     const h = CapApp.addListener('backButton', () => {
+      if (!window.dispatchEvent(new Event(EVENT_KEMBALI, { cancelable: true }))) return;
       const n = layarRef.current.nama;
       if (n === 'cuci' || n === 'belanja' || n === 'berhasil') setLayar({ nama: 'dashboard' });
       else void CapApp.exitApp();

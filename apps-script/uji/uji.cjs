@@ -11,7 +11,7 @@ const cek = (nama, kond, info) => { if (!kond) { gagal++; console.log('GAGAL:', 
 G.setup();
 G.setup(); // aman dijalankan ulang
 cek('tab dibuat', ['pegawai', 'absensi', 'transaksi_cuci', 'pengeluaran', 'config'].every((n) => sheets[n]));
-cek('config tidak dobel', sheets.config.getLastRow() === 11, sheets.config.getLastRow());
+cek('config tidak dobel', sheets.config.getLastRow() === 18, sheets.config.getLastRow());
 cek('contoh pegawai 2', sheets.pegawai.getLastRow() === 3);
 // set lokasi toko
 const cfgRows = sheets.config.data; cfgRows.find((r) => r[0] === 'lokasi_lat')[1] = '-5.1477'; cfgRows.find((r) => r[0] === 'lokasi_lng')[1] = '119.4327';
@@ -20,7 +20,9 @@ sheets.pegawai.data.push(['siti', 'Siti', 123, 'pegawai', 'aktif']);
 
 cek('doGet', JSON.parse(G.doGet().isi).ok && /aktif/.test(JSON.parse(G.doGet().isi).pesan));
 let r = post({ action: 'login', username: 'budi', pin: '0000' });
-cek('pin salah', r.error === 'PIN salah.', r);
+cek('pin salah', r.error === 'Username atau PIN salah.', r);
+r = post({ action: 'login', username: 'tidakada', pin: '1234' });
+cek('username tidak ada: pesan sama dengan PIN salah', r.error === 'Username atau PIN salah.', r);
 r = post({ action: 'login', username: 'BUDI ', pin: '1234' });
 cek('login budi', r.token && r.peran === 'pegawai', r);
 const tBudi = r.token;
@@ -51,6 +53,12 @@ r = post({ action: 'catatCuci', token: tSiti, plat: 'B 1 C', jenis: 'custom', ha
 cek('cuci 2 custom', r.nomor_antrian === 2 && r.harga === 120000, r);
 r = post({ action: 'catatCuci', token: tSiti, plat: 'B 1 C', jenis: 'custom', hargaCustom: 0, foto: FOTO });
 cek('custom 0 ditolak', !!r.error, r);
+r = post({ action: 'catatCuci', token: tSiti, plat: 'B 2 C', jenis: 'gratis', hargaCustom: 99999, foto: FOTO });
+{
+  const h = sheets.transaksi_cuci.data[0]; const row = sheets.transaksi_cuci.data[sheets.transaksi_cuci.getLastRow() - 1];
+  const v = (k) => row[h.indexOf(k)];
+  cek('cuci gratis', r.nomor_antrian === 3 && r.harga === 0 && r.jenis_layanan === 'gratis' && v('bagian_pegawai') === 0 && v('bagian_kas') === 0, { r, row });
+}
 r = post({ action: 'catatCuci', token: tSiti, plat: 'B 1 C', jenis: 'full', foto: '' });
 cek('tanpa foto ditolak', /Foto mobil/.test(r.error), r);
 r = post({ action: 'catatBelanja', token: tBudi, kategori: 'Kopi & konsumsi', nominal: 25000, keterangan: 'kopi sachet', foto: FOTO });
@@ -59,19 +67,97 @@ r = post({ action: 'catatBelanja', token: tBudi, kategori: 'Ngawur', nominal: 25
 cek('kategori salah ditolak', !!r.error, r);
 
 r = post({ action: 'dashboard', token: tBudi });
-cek('dashboard', r.transaksi.length === 2 && r.belanja.length === 1 && r.absensi.length === 2 && r.saya === 'budi', r);
+cek('dashboard', r.transaksi.length === 3 && r.belanja.length === 1 && r.absensi.length === 2 && r.saya === 'budi', r);
 cek('dashboard urut terbaru dulu', r.transaksi[0].nomor_antrian >= r.transaksi[1].nomor_antrian, r.transaksi);
 r = post({ action: 'admin', token: tBudi });
 cek('pegawai tidak bisa admin', !!r.error, r);
 r = post({ action: 'admin', token: tOwner });
-cek('admin', r.transaksi.length === 2 && r.pegawai.length === 2 && r.saldoKas === 170000 * 0.2 - 25000, r);
+cek('admin', r.transaksi.length === 3 && r.pegawai.length === 2 && r.saldoKas === 170000 * 0.2 - 25000, r);
 cek('admin foto url drive', /drive\.google\.com\/file\/d\//.test(r.transaksi[0].foto_url), r.transaksi[0]);
+const idFoto = (url) => /\/d\/([\w-]+)/.exec(url)[1];
+cek('foto tidak dibagikan ke publik', Object.values(drive).filter((f) => f.akses).every((f) => f.akses === 'PRIVATE'));
+const idTrx = r.transaksi.map((t) => idFoto(t.foto_url));
+let rf = post({ action: 'foto', token: tOwner, ids: idTrx });
+cek('owner ambil gambar mini', idTrx.every((id) => /^data:image\/png;base64,/.test(rf.foto[id])), rf);
+rf = post({ action: 'foto', token: tOwner, ids: [idTrx[0]], ukuran: 'besar' });
+cek('owner ambil foto besar', rf.foto[idTrx[0]] === FOTO, rf);
+rf = post({ action: 'foto', token: tOwner, ids: idTrx, ukuran: 'besar' });
+cek('foto besar hanya satu per permintaan', !!rf.error, rf);
+rf = post({ action: 'foto', token: tBudi, ids: idTrx });
+cek('pegawai tidak bisa ambil foto', !!rf.error && !rf.foto, rf);
+const luar = G.__drive.createFolder('Pribadi').createFile({ bytes: [9], getBytes: () => [9], getContentType: () => 'text/plain' }).getId();
+rf = post({ action: 'foto', token: tOwner, ids: [luar] });
+cek('file di luar folder foto tidak bisa dibaca', !rf.foto[luar], rf);
+
+// pajak: hanya ditampilkan, dihitung dari omzet kotor
+const bulanIni = r.hariIni.slice(0, 7);
+const setCfg = (k, v) => (cfgRows.find((x) => x[0] === k)[1] = v);
+let rp = post({ action: 'pajak', token: tOwner, bulan: bulanIni });
+cek('pajak di bawah batas bebas = 0', rp.omzet === 170000 && rp.pph === 0 && rp.kodeSetor === '411128-420' && rp.bulanan.length === Number(bulanIni.slice(5)) && rp.rujukan.length === 3, rp);
+setCfg('pajak_bebas_omzet', '100000');
+setCfg('omzet_luar_aplikasi', `${bulanIni}=50.000, 1999-01=999`);
+rp = post({ action: 'pajak', token: tOwner, bulan: bulanIni });
+cek('pajak di atas batas bebas', rp.omzet === 220000 && rp.kumulatif === 220000 && rp.pph === 600 && rp.harian.length === 1 && rp.harian[0].mobil === 3, rp);
+const [th, bl] = bulanIni.split('-').map(Number);
+cek('jatuh tempo tanggal 15 bulan berikutnya', rp.jatuhTempo === (bl === 12 ? `${th + 1}-01-15` : `${th}-${String(bl + 1).padStart(2, '0')}-15`), rp.jatuhTempo);
+rp = post({ action: 'pajak', token: tOwner, bulan: 'ngawur' });
+cek('bulan tidak valid = bulan ini', rp.bulan === bulanIni, rp.bulan);
+rp = post({ action: 'pajak', token: tBudi });
+cek('pegawai tidak bisa lihat pajak', !!rp.error && rp.pph === undefined, rp);
+setCfg('pajak_nama', 'Pemilik <Toko>');
+let pdf = post({ action: 'pajakPdf', token: tOwner, bulan: bulanIni });
+const isiPdf = Buffer.from(pdf.pdf || '', 'base64').toString('utf8');
+cek('pdf pajak', /^%PDF /.test(isiPdf) && isiPdf.includes('Rp600') && isiPdf.includes('411128-420') && isiPdf.includes('Nomor 20 Tahun 2026') && isiPdf.includes('Pemilik &lt;Toko&gt;'), pdf.nama);
+pdf = post({ action: 'pajakPdf', token: tOwner, bulan: bulanIni });
+const arsip = Object.values(drive).filter((f) => f.blob && f.blob.getName && f.blob.getName() === pdf.nama);
+cek('arsip pdf di Drive diganti, tidak menumpuk', arsip.length === 2 && arsip.filter((f) => !f.trashed).length === 1, arsip.length);
+setCfg('pajak_bebas_omzet', '500000000'); setCfg('omzet_luar_aplikasi', '');
 
 r = post({ action: 'pulang', token: tBudi });
 r = post({ action: 'status', token: tBudi });
 cek('pulang', r.sudahPulang === true, r);
 r = post({ action: 'catatCuci', token: tBudi, plat: 'DD 1 A', jenis: 'full', foto: FOTO });
 cek('cuci setelah pulang ditolak', /sudah tercatat pulang/.test(r.error), r);
+
+// kirim ulang dengan idKirim yang sama tidak tercatat dua kali
+const jumlahFile = () => Object.keys(drive).length;
+const barisTrx = () => sheets.transaksi_cuci.getLastRow();
+let r1 = post({ action: 'catatCuci', token: tSiti, idKirim: 'kirim-cuci-0001', plat: 'DH 7 X', jenis: 'luar_saja', foto: FOTO });
+const nFile = jumlahFile(); const nBaris = barisTrx();
+let r2 = post({ action: 'catatCuci', token: tSiti, idKirim: 'kirim-cuci-0001', plat: 'DH 7 X', jenis: 'luar_saja', foto: FOTO });
+cek('cuci kirim ulang tidak dobel', r1.nomor_antrian === 4 && r2.nomor_antrian === 4 && barisTrx() === nBaris && jumlahFile() === nFile, { r1, r2 });
+r1 = post({ action: 'catatBelanja', token: tSiti, idKirim: 'kirim-belanja-01', kategori: 'Lainnya', nominal: 1000, keterangan: 'lap', foto: FOTO });
+const nBelanja = sheets.pengeluaran.getLastRow();
+r2 = post({ action: 'catatBelanja', token: tSiti, idKirim: 'kirim-belanja-01', kategori: 'Lainnya', nominal: 1000, keterangan: 'lap', foto: FOTO });
+cek('belanja kirim ulang tidak dobel', r1.ok && r2.ok && sheets.pengeluaran.getLastRow() === nBelanja, { r1, r2 });
+
+// batas nominal
+r = post({ action: 'catatCuci', token: tSiti, plat: 'DH 8 X', jenis: 'custom', hargaCustom: 500001, foto: FOTO });
+cek('harga khusus di atas batas ditolak', /paling besar Rp500\.000/.test(r.error), r);
+r = post({ action: 'catatBelanja', token: tSiti, kategori: 'Lainnya', nominal: 2000001, keterangan: 'mesin', foto: FOTO });
+cek('belanja di atas batas ditolak', /paling besar Rp2\.000\.000/.test(r.error), r);
+r = post({ action: 'status', token: tSiti });
+cek('batas dikirim ke aplikasi', r.pengaturan.hargaCustomMaks === 500000 && r.pengaturan.belanjaMaks === 2000000, r.pengaturan);
+
+// pembulatan: bagian bulat dan jumlahnya pas
+r = post({ action: 'catatCuci', token: tSiti, plat: 'DH 9 X', jenis: 'custom', hargaCustom: 12345.4, foto: FOTO });
+{
+  const h = sheets.transaksi_cuci.data[0]; const row = sheets.transaksi_cuci.data[sheets.transaksi_cuci.getLastRow() - 1];
+  const v = (k) => row[h.indexOf(k)];
+  cek('pembulatan bagi hasil', v('harga') === 12345 && v('bagian_pegawai') === 4938 && v('bagian_owner') === 4938 && v('bagian_kas') === 2469, row);
+}
+
+// nomor antrian tetap naik walau ada baris yang dihapus
+sheets.transaksi_cuci.data[2] = sheets.transaksi_cuci.data[2].map(() => '');
+r = post({ action: 'catatCuci', token: tSiti, plat: 'DH 10 X', jenis: 'full', foto: FOTO });
+cek('nomor antrian = terbesar + 1', r.nomor_antrian === 6, r);
+
+// error tak terduga tidak dikirim apa adanya ke aplikasi
+const asli = sheets.config.getRange;
+sheets.config.getRange = () => { throw new Error('rahasia internal'); };
+r = post({ action: 'status', token: tSiti });
+sheets.config.getRange = asli;
+cek('error internal disamarkan', /Terjadi kesalahan di server/.test(r.error) && !/rahasia/.test(r.error), r);
 
 // versi minimal
 cfgRows.find((r) => r[0] === 'versi_minimal')[1] = '2';
@@ -84,21 +170,34 @@ cfgRows.find((r) => r[0] === 'versi_minimal')[1] = '1';
 sheets.pegawai.data.find((x) => x[0] === 'siti')[4] = 'nonaktif';
 r = post({ action: 'dashboard', token: tSiti });
 cek('pegawai nonaktif keluar', r.keluar === true, r);
+r = post({ action: 'login', username: 'siti', pin: '0123' });
+cek('login akun nonaktif', r.error === 'Akun tidak aktif. Hubungi owner.', r);
 
 // pembatasan login
 for (let i = 0; i < 5; i++) post({ action: 'login', username: 'owner', pin: '9' });
 r = post({ action: 'login', username: 'owner', pin: '1234' });
 cek('kunci setelah 5x salah', /Terlalu banyak/.test(r.error), r);
 
-// bersihkan foto: buat semua tanggal jadi tua
-['absensi', 'transaksi_cuci', 'pengeluaran'].forEach((n) => {
-  const h = sheets[n].data[0]; const k = h.indexOf('tanggal');
-  sheets[n].data.slice(1).forEach((row) => (row[k] = '2020-01-01'));
+// tutup akses foto lama yang dulu dibagikan ke publik
+Object.values(drive).filter((f) => f.akses).forEach((f) => f.setSharing('ANYONE_WITH_LINK'));
+G.tutupAksesFotoLama();
+cek('akses foto lama ditutup', Object.entries(drive).filter(([id, f]) => f.akses && id !== luar).every(([, f]) => f.akses === 'PRIVATE'));
+
+// bersihkan foto: buat semua tanggal jadi tua, kecuali satu baris tanpa tanggal
+const kolomFoto = { absensi: 'foto_stok_kopi', transaksi_cuci: 'foto_url', pengeluaran: 'foto_struk' };
+let adaFoto = 0;
+Object.keys(kolomFoto).forEach((n) => {
+  const h = sheets[n].data[0]; const k = h.indexOf('tanggal'); const kf = h.indexOf(kolomFoto[n]);
+  sheets[n].data.slice(1).forEach((row) => { if (row[kf]) { row[k] = '2020-01-01'; adaFoto++; } });
 });
+const hT = sheets.transaksi_cuci.data[0];
+const tanpaTgl = sheets.transaksi_cuci.data[sheets.transaksi_cuci.getLastRow() - 1];
+tanpaTgl[hT.indexOf('tanggal')] = '';
+const sebelumBuang = Object.values(drive).filter((f) => f.trashed).length;
 G.bersihkanFoto();
-const sisa = sheets.transaksi_cuci.data.slice(1).map((row) => row[sheets.transaksi_cuci.data[0].indexOf('foto_url')]);
-const terbuang = Object.values(drive).filter((f) => f.trashed).length;
-cek('foto lama dihapus', sisa.every((v) => v === '') && terbuang === 5, { sisa, terbuang });
+const sisa = sheets.transaksi_cuci.data.slice(1).map((row) => row[hT.indexOf('foto_url')]).filter(Boolean);
+const terbuang = Object.values(drive).filter((f) => f.trashed).length - sebelumBuang;
+cek('foto lama dihapus, baris tanpa tanggal dibiarkan', sisa.length === 1 && sisa[0] === tanpaTgl[hT.indexOf('foto_url')] && terbuang === adaFoto - 1, { sisa, terbuang, adaFoto });
 
 console.log(gagal ? `\n${gagal} uji GAGAL` : '\nSemua uji lulus');
 process.exit(gagal ? 1 : 0);
