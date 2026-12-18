@@ -41,23 +41,25 @@ Catatan ini untuk melanjutkan pekerjaan di sesi berikutnya.
 4. Tebak warna mobil dari foto, dihitung di HP lewat canvas.
 5. Perubahan Code.gs perlu login Google pemilik lagi supaya deployment yang lama bisa diperbarui.
 
-## Backend Apps Script (diperbarui 18 Des 2026)
-- Kode dari branch `claude/confident-feynman-r9zc4w` sudah terpasang. Deployment yang sama naik ke versi 2, URL tidak berubah.
+## Backend Apps Script (status 18 Des 2026, malam)
+- `apps-script/Code.gs` dari `main` (commit 9c5c813) sudah terpasang. Pemilik menempelnya sendiri dan memperbarui
+  deployment yang sama, jadi URL tidak berubah. Sudah termasuk check-in ketat, aksi `daftarPegawai`
+  (pilih nama saat login), dan `bagi`.
+- `setup` sudah dijalankan: 8 baris config baru ada, dan kolom `absensi.akurasi_meter` sudah dibuat.
+- Tab `pegawai` sudah berisi akun owner dan pegawai yang sebenarnya. Akun contoh sudah dihapus.
 - Cadangan kode lama ada di Drive: `Code_lama_2026-12-18.gs`.
 - **Menunggu pemilik:**
-  1. Jalankan `setup` sekali dari editor Apps Script. Langkah ini menambah 7 baris config baru.
-  2. Isi `pajak_nama`, `pajak_npwp` (diketik sendiri oleh pemilik di Sheets, bukan lewat chat), dan `omzet_luar_aplikasi` (boleh kosong).
-  3. Jalankan `tutupAksesFotoLama` hanya setelah HP owner memakai APK baru. Ulangi sampai log menulis "selesai".
-- Perubahan kecil setelah versi 2 (belum terpasang, tidak mendesak): `pengaturanPublik_` kini mengirim
-  persentase bagi hasil (`bagi`) supaya label di menu owner ikut `BAGI`. Aplikasi memakai 40/40/20 kalau
-  backend belum diperbarui, jadi boleh ikut terpasang pada pembaruan backend berikutnya.
+  1. Isi data pajak di tab config (nama wajib pajak, NPWP/NIK, omzet luar aplikasi). Pemilik mengisinya
+     sendiri di Sheets, bukan lewat chat.
+  2. Jalankan `tutupAksesFotoLama` hanya setelah HP owner memakai APK baru. Ulangi sampai log menulis "selesai".
+  3. Ganti PIN bawaan pegawai dengan PIN masing-masing.
 
 ## Ditunda sampai pemilik ada di depan PC
 1. Buat keystore APK.
 2. Isi 5 GitHub Secrets (`LEDEKE_API_URL`, `LEDEKE_KEYSTORE_BASE64`, `LEDEKE_KEYSTORE_PASSWORD`,
    `LEDEKE_KEY_ALIAS`, `LEDEKE_KEY_PASSWORD`).
 3. Build APK bertanda tangan yang pertama, lalu uji di HP. Termasuk menguji ketepatan baca plat.
-4. Ganti PIN contoh (1234) dan akun contoh, lalu tambahkan pegawai yang sebenarnya.
+4. Pegawai sebenarnya sudah ditambahkan; tinggal ganti PIN bawaan (lihat di atas).
 5. Bersih-bersih:
    - cabut akses "clasp" di akun Google
    - hapus file JSON "Le-Deke Backend" di Drive
