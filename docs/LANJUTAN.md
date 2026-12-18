@@ -30,11 +30,12 @@ Catatan ini untuk melanjutkan pekerjaan di sesi berikutnya.
   - desain versi ringkas (layar 8–12) dipakai
   - pegawai **wajib** mengetuk "Selesai" untuk setiap mobil
   - layar 1–7 juga diubah ke gaya ringkas: satu fokus per layar, 3 ukuran huruf, sedikit tulisan.
-    Mockup layar 1–7 versi ringkas **sudah dibuat** (juga lewat `buat.py`) dan menunggu persetujuan pemilik
-    sebelum aplikasi diubah. Alur pegawai: 1 Masuk → 2 Absen → 3 Beranda → 4 Foto mobil → 11 Isi data
+    Mockup layar 1–7 versi ringkas **sudah dibuat** (juga lewat `buat.py`) dan **disetujui pemilik
+    (18 Des 2026): semua layar 1–12 disetujui**, aplikasi boleh diubah mengikuti mockup. Alur pegawai: 1 Masuk → 2 Absen → 3 Beranda → 4 Foto mobil → 11 Isi data
     → 5 Nomor antrian → 12 Antrian. Ukuran huruf: 13 / 16 / 24, ditambah satu angka utama per layar.
 
-## Rencana teknis (desain sudah disetujui, siap dikerjakan)
+## Rencana teknis (semua mockup disetujui, siap dikerjakan)
+0. Ubah layar aplikasi 1–7 mengikuti mockup ringkas.
 1. Sheet `transaksi_cuci` mendapat kolom `warna`, `waktu_mulai`, `waktu_selesai`, dan `kode_tempat`.
 2. Aksi baru di `AKSI` (Code.gs) dan di `api.ts`: `selesaiCuci`. Ubah keduanya, lalu jalankan `npm run uji:backend`.
 3. Halaman publik `doGet?p=antrian` (HtmlService) yang hanya menampilkan nomor, warna, dan status, diperbarui tiap 30 detik.
