@@ -39,6 +39,7 @@ function buatBackend(pathKode) {
   const drive = {};
   function fmt(d, tz, pola) {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).map((x) => [x.type, x.value]));
+    if (pola === 'yyyy-MM-dd HH:mm') return `${p.year}-${p.month}-${p.day} 12:00`;
     if (pola !== 'yyyy-MM-dd') throw new Error('pola ' + pola);
     return `${p.year}-${p.month}-${p.day}`;
   }
@@ -55,7 +56,13 @@ function buatBackend(pathKode) {
       base64Decode: (s) => [...Buffer.from(s, 'base64')],
       base64Encode: (b) => Buffer.from(b).toString('base64'),
       computeHmacSha256Signature: (isi, kunci) => [...crypto.createHmac('sha256', kunci).update(isi).digest()],
-      newBlob: (bytes, mime, nama) => ({ bytes, mime, nama, getBytes: () => bytes, getContentType: () => mime, getDataAsString: () => Buffer.from(bytes).toString('utf8') }),
+      newBlob: (bytes, mime, nama) => {
+        const b = { bytes, mime, nama, getBytes: () => bytes, getContentType: () => mime, getName: () => b.nama, setName: (n) => { b.nama = n; return b; },
+          getDataAsString: () => Buffer.from(bytes).toString('utf8'),
+          // "PDF" tiruan: isi HTML diberi awalan supaya uji bisa memeriksa isinya
+          getAs: (m) => ctx.Utilities.newBlob([...Buffer.from('%PDF ' + bytes, 'utf8')], m, nama) };
+        return b;
+      },
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => (props[k] = v) }) },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => (cache[k] = v), remove: (k) => delete cache[k] }) },
@@ -80,6 +87,7 @@ function buatBackend(pathKode) {
       getFoldersByName: (s) => { const x = subs[s]; return { hasNext: () => !!x, next: () => x }; },
       getFolders: () => iter(Object.values(subs)),
       getFiles: () => iter(files.slice()),
+      getFilesByName: (n) => iter(files.filter((x) => !x.trashed && x.blob.getName && x.blob.getName() === n)),
       createFolder: (s) => (subs[s] = folder(s, f)),
       createFile: (blob) => {
         const fid = 'File' + String(++idN).padStart(8, '0');

@@ -6,6 +6,7 @@ import { labelJenis, rupiah } from '../lib/harga';
 import { idDrive } from '../lib/foto';
 import { FotoBesar, GambarKecil, Halaman, KotakError, TombolTeks } from '../komponen';
 import { EVENT_KEMBALI, type PropsLayar } from '../navigasi';
+import KartuPajak from './KartuPajak';
 
 type DataAdmin = {
   tanggal: string;
@@ -83,6 +84,7 @@ export default function Admin({ sesi, keluar }: PropsLayar) {
   const [data, setData] = useState<DataAdmin | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [memuat, setMemuat] = useState(true);
+  const [muatUlang, setMuatUlang] = useState(0);
 
   const muat = useCallback(async (tgl: string) => {
     setMemuat(true);
@@ -113,7 +115,7 @@ export default function Admin({ sesi, keluar }: PropsLayar) {
           <div style={{ fontSize: 20, fontWeight: 800 }}>Halo, {sesi.nama}</div>
         </div>
         <div className="flex items-center gap-4">
-          <TombolTeks onClick={() => void muat(tanggal)}>{memuat ? 'Memuat...' : 'Muat ulang'}</TombolTeks>
+          <TombolTeks onClick={() => { void muat(tanggal); setMuatUlang((n) => n + 1); }}>{memuat ? 'Memuat...' : 'Muat ulang'}</TombolTeks>
           <TombolTeks onClick={keluar}>Keluar</TombolTeks>
         </div>
       </div>
@@ -138,6 +140,7 @@ export default function Admin({ sesi, keluar }: PropsLayar) {
       ) : (
         <IsiAdmin d={d} mini={mini} bukaFoto={fotoBesar.buka} />
       )}
+      <KartuPajak bulan={tanggal.slice(0, 7)} muatUlang={muatUlang} />
       {fotoBesar.id && <FotoBesar src={fotoBesar.src} error={fotoBesar.error} onTutup={fotoBesar.tutup} />}
     </Halaman>
   );

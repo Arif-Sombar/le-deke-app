@@ -24,6 +24,16 @@ const BAGI = { pegawai: 0.4, owner: 0.4, kas: 0.2 };
 
 const JENIS_LAYANAN = ['full', 'luar_saja', 'bus', 'custom', 'gratis'];
 
+// Pajak UMKM (PPh Final) untuk wajib pajak orang pribadi. Angka tarif & batas bebas bisa diubah di tab config.
+const BATAS_OMZET_UMKM = 4800000000; // di atas ini tahun berikutnya tidak bisa memakai tarif final
+const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const KODE_SETOR_PAJAK = '411128-420';
+const RUJUKAN_PAJAK = [
+  'Peraturan Pemerintah Nomor 55 Tahun 2022 tentang Penyesuaian Pengaturan di Bidang Pajak Penghasilan, sebagaimana diubah dengan Peraturan Pemerintah Nomor 20 Tahun 2026: penghasilan dari usaha Wajib Pajak orang pribadi dengan peredaran bruto tidak melebihi Rp4,8 miliar setahun dikenai PPh final 0,5% dari peredaran bruto; bagian peredaran bruto sampai Rp500 juta dalam satu tahun pajak tidak dikenai PPh.',
+  'Peraturan Menteri Keuangan Nomor 164 Tahun 2023: tata cara pengenaan PPh atas penghasilan dari usaha Wajib Pajak yang memiliki peredaran bruto tertentu (PPh final dihitung dan disetor sendiri setiap Masa Pajak).',
+  'Penyetoran: kode billing KAP-KJS 411128-420 (PPh Final UMKM setor sendiri), paling lambat tanggal 15 bulan berikutnya. Setoran yang telah mendapat NTPN dianggap telah menyampaikan SPT Masa. Peredaran bruto setahun tetap dilaporkan dalam SPT Tahunan PPh Orang Pribadi.',
+];
+
 // Kolom tiap tab. Urutan boleh diubah di Sheets: kode membaca berdasarkan nama kolom (baris 1).
 const TABEL = {
   pegawai: ['username', 'nama', 'pin', 'peran', 'status'],
@@ -52,6 +62,11 @@ const CONFIG_AWAL = [
   ['kategori_belanja', 'Kopi & konsumsi, Sabun & shampo, Pewangi & pembersih, Listrik & air, Perbaikan alat, Lainnya', 'Pisahkan dengan koma.'],
   ['harga_custom_maks', '500000', 'Harga Khusus paling besar yang boleh diisi pegawai.'],
   ['belanja_maks', '2000000', 'Nominal satu kali belanja paling besar yang boleh diisi pegawai.'],
+  ['pajak_nama', '', 'Nama pemilik (wajib pajak) untuk laporan pajak PDF.'],
+  ['pajak_npwp', '', 'NPWP / NIK pemilik untuk laporan pajak PDF.'],
+  ['pajak_tarif_persen', '0.5', 'Tarif PPh Final UMKM, persen dari omzet kotor.'],
+  ['pajak_bebas_omzet', '500000000', 'Omzet setahun yang tidak dikenai pajak (wajib pajak orang pribadi).'],
+  ['omzet_luar_aplikasi', '', 'Omzet yang tidak tercatat di aplikasi (mis. sebelum aplikasi dipakai), per bulan. Contoh: 2026-01=12000000, 2026-02=15000000'],
   ['umur_foto_hari', '60', 'Foto lebih tua dari ini dihapus otomatis (datanya tetap).'],
   ['versi_minimal', '1', 'Kode versi APK paling lama yang masih boleh dipakai. Naikkan untuk memaksa update.'],
   ['link_apk', '', 'Link download APK terbaru (misal link Google Drive). Ditampilkan saat pegawai harus update.'],
@@ -166,6 +181,8 @@ const AKSI = {
   dashboard: aksiDashboard,
   admin: aksiAdmin,
   foto: aksiFoto,
+  pajak: aksiPajak,
+  pajakPdf: aksiPajakPdf,
 };
 
 // ============================================================
@@ -437,6 +454,160 @@ function aksiFoto(req) {
     hasil[id] = 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes());
   });
   return { foto: hasil };
+}
+
+// ============================================================
+// PAJAK (PPh Final UMKM, hanya ditampilkan; tidak mengubah bagi hasil)
+// ============================================================
+function aksiPajak(req, cfg) {
+  sesi_(req, 'owner');
+  return hitungPajak_(bulanPajak_(req), cfg);
+}
+
+function aksiPajakPdf(req, cfg) {
+  sesi_(req, 'owner');
+  const p = hitungPajak_(bulanPajak_(req), cfg);
+  const nama = 'Rekap PPh Final UMKM ' + p.bulan + '.pdf';
+  const pdf = Utilities.newBlob(htmlPajak_(p), 'text/html', 'rekap.html').getAs('application/pdf').setName(nama);
+  // Arsip di Drive: satu file per bulan, versi lama diganti
+  const folder = folderFoto_('laporan_pajak');
+  const lama = folder.getFilesByName(nama);
+  while (lama.hasNext()) lama.next().setTrashed(true);
+  folder.createFile(pdf);
+  return { nama: nama, pdf: Utilities.base64Encode(pdf.getBytes()) };
+}
+
+function bulanPajak_(req) {
+  const b = String(req.bulan || '');
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(b) ? b : hariIni_().slice(0, 7);
+}
+
+// Omzet = seluruh harga cuci yang tercatat (sebelum dibagi ke pegawai/owner/kas), ditambah omzet luar aplikasi.
+// PPh per bulan = tarif x bagian omzet kumulatif tahun ini yang baru melewati batas bebas pada bulan itu.
+function hitungPajak_(bulan, cfg) {
+  const tahun = bulan.slice(0, 4);
+  const bulanKe = Number(bulan.slice(5, 7));
+  const tarif = Number(cfg.pajak_tarif_persen);
+  const bebas = Number(cfg.pajak_bebas_omzet);
+  if (!isFinite(tarif) || tarif < 0 || !isFinite(bebas) || bebas < 0) throw new Gagal('Isi pajak_tarif_persen dan pajak_bebas_omzet di tab config dengan angka.');
+
+  const omzet = []; const mobil = []; const luar = [];
+  for (let i = 0; i < 12; i++) { omzet.push(0); mobil.push(0); luar.push(0); }
+  const harian = {};
+  const tgl = bacaKolom_('transaksi_cuci', 'tanggal');
+  const harga = bacaKolom_('transaksi_cuci', 'harga');
+  tgl.forEach(function (v, i) {
+    const t = tanggalTeks_(v);
+    if (t.slice(0, 4) !== tahun) return;
+    const m = Number(t.slice(5, 7)) - 1;
+    if (!(m >= 0 && m < 12)) return;
+    const h = Number(harga[i]) || 0;
+    omzet[m] += h;
+    mobil[m]++;
+    if (t.slice(0, 7) === bulan) {
+      harian[t] = harian[t] || { tanggal: t, mobil: 0, omzet: 0 };
+      harian[t].mobil++;
+      harian[t].omzet += h;
+    }
+  });
+  String(cfg.omzet_luar_aplikasi || '').split(',').forEach(function (s) {
+    const m = /^\s*(\d{4})-(\d{2})\s*=\s*([\d.]+)\s*$/.exec(s);
+    if (m && m[1] === tahun && Number(m[2]) >= 1 && Number(m[2]) <= 12) luar[Number(m[2]) - 1] += Number(m[3].replace(/\./g, '')) || 0;
+  });
+
+  const bulanan = [];
+  let kumulatif = 0;
+  for (let i = 0; i < bulanKe; i++) {
+    const sebelum = kumulatif;
+    const total = omzet[i] + luar[i];
+    kumulatif += total;
+    const kenaPajak = Math.max(0, kumulatif - bebas) - Math.max(0, sebelum - bebas);
+    bulanan.push({
+      bulan: tahun + '-' + ('0' + (i + 1)).slice(-2),
+      mobil: mobil[i], omzetAplikasi: omzet[i], omzetLuar: luar[i], omzet: total,
+      kumulatif: kumulatif, kenaPajak: kenaPajak, pph: Math.round(kenaPajak * tarif / 100),
+    });
+  }
+  const ini = bulanan[bulanan.length - 1];
+  const berikut = bulanKe === 12 ? (Number(tahun) + 1) + '-01' : tahun + '-' + ('0' + (bulanKe + 1)).slice(-2);
+  return {
+    bulan: bulan,
+    labelBulan: NAMA_BULAN[bulanKe - 1] + ' ' + tahun,
+    wp: { nama: cfg.pajak_nama || '', npwp: cfg.pajak_npwp || '' },
+    tarifPersen: tarif,
+    bebasOmzet: bebas,
+    batasOmzet: BATAS_OMZET_UMKM,
+    lewatBatasOmzet: kumulatif > BATAS_OMZET_UMKM,
+    omzet: ini.omzet,
+    kumulatif: kumulatif,
+    pph: ini.pph,
+    jatuhTempo: berikut + '-15',
+    kodeSetor: KODE_SETOR_PAJAK,
+    bulanan: bulanan,
+    harian: Object.keys(harian).sort().map(function (k) { return harian[k]; }),
+    rujukan: RUJUKAN_PAJAK,
+    dibuat: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') + ' WITA',
+  };
+}
+
+function tanggalPanjang_(t) {
+  return Number(t.slice(8, 10)) + ' ' + NAMA_BULAN[Number(t.slice(5, 7)) - 1] + ' ' + t.slice(0, 4);
+}
+
+function esc_(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function htmlPajak_(p) {
+  const rp = rupiah_;
+  const sel = 'border:1px solid #999;padding:4px 6px;';
+  const kanan = sel + 'text-align:right;';
+  const adaLuar = p.bulanan.some(function (b) { return b.omzetLuar > 0; });
+  const baris = p.bulanan.map(function (b) {
+    const nm = NAMA_BULAN[Number(b.bulan.slice(5, 7)) - 1];
+    const tebal = b.bulan === p.bulan ? 'font-weight:bold;background:#eef;' : '';
+    return '<tr style="' + tebal + '"><td style="' + sel + '">' + nm + '</td><td style="' + kanan + '">' + b.mobil + '</td>' +
+      (adaLuar ? '<td style="' + kanan + '">' + rp(b.omzetLuar) + '</td>' : '') +
+      '<td style="' + kanan + '">' + rp(b.omzet) + '</td><td style="' + kanan + '">' + rp(b.kumulatif) + '</td>' +
+      '<td style="' + kanan + '">' + rp(b.kenaPajak) + '</td><td style="' + kanan + '">' + rp(b.pph) + '</td></tr>';
+  }).join('');
+  const hari = p.harian.map(function (h) {
+    return '<tr><td style="' + sel + '">' + tanggalPanjang_(h.tanggal) + '</td><td style="' + kanan + '">' + h.mobil + '</td><td style="' + kanan + '">' + rp(h.omzet) + '</td></tr>';
+  }).join('');
+  const totalHari = p.harian.reduce(function (s, h) { return s + h.omzet; }, 0);
+  const mobilHari = p.harian.reduce(function (s, h) { return s + h.mobil; }, 0);
+  const persen = String(p.tarifPersen).replace('.', ',');
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' +
+    'body{font-family:Arial,sans-serif;font-size:11px;color:#111;margin:0}table{font-size:11px;border-collapse:collapse}th{font-weight:bold}' +
+    '</style></head><body>' +
+    '<h2 style="margin:0 0 2px;font-size:16px;">Rekap Peredaran Bruto dan PPh Final UMKM</h2>' +
+    '<div style="margin-bottom:10px;">Masa Pajak ' + esc_(p.labelBulan) + '</div>' +
+    '<table style="border-collapse:collapse;margin-bottom:10px;">' +
+    '<tr><td style="padding:2px 12px 2px 0;">Nama Wajib Pajak</td><td>: ' + esc_(p.wp.nama || '(isi pajak_nama di tab config)') + '</td></tr>' +
+    '<tr><td style="padding:2px 12px 2px 0;">NPWP / NIK</td><td>: ' + esc_(p.wp.npwp || '(isi pajak_npwp di tab config)') + '</td></tr>' +
+    '<tr><td style="padding:2px 12px 2px 0;">Jenis usaha</td><td>: Jasa cuci kendaraan (Cuci Mobil Le-Deke)</td></tr>' +
+    '<tr><td style="padding:2px 12px 2px 0;">Status</td><td>: Wajib Pajak orang pribadi, PPh final tarif ' + persen + '%</td></tr></table>' +
+    '<table style="border-collapse:collapse;margin-bottom:12px;font-size:12px;">' +
+    '<tr><td style="' + sel + '">Peredaran bruto ' + esc_(p.labelBulan) + '</td><td style="' + kanan + '">' + rp(p.omzet) + '</td></tr>' +
+    '<tr><td style="' + sel + '">Peredaran bruto kumulatif Januari s.d. ' + esc_(p.labelBulan) + '</td><td style="' + kanan + '">' + rp(p.kumulatif) + '</td></tr>' +
+    '<tr><td style="' + sel + '">Batas peredaran bruto tidak dikenai PPh (setahun)</td><td style="' + kanan + '">' + rp(p.bebasOmzet) + '</td></tr>' +
+    '<tr style="font-weight:bold;background:#eef;"><td style="' + sel + '">PPh final yang harus disetor Masa ' + esc_(p.labelBulan) + '</td><td style="' + kanan + '">' + rp(p.pph) + '</td></tr>' +
+    '<tr><td style="' + sel + '">Kode setoran (KAP-KJS)</td><td style="' + kanan + '">' + p.kodeSetor + '</td></tr>' +
+    '<tr><td style="' + sel + '">Batas waktu setor</td><td style="' + kanan + '">' + tanggalPanjang_(p.jatuhTempo) + '</td></tr></table>' +
+    (p.lewatBatasOmzet ? '<p style="color:#b00;font-weight:bold;">Peredaran bruto tahun ini melewati Rp4,8 miliar: tahun pajak berikutnya tidak lagi memenuhi syarat tarif PPh final ini.</p>' : '') +
+    '<h3 style="font-size:12px;margin:12px 0 4px;">Rincian per bulan tahun ' + p.bulan.slice(0, 4) + '</h3>' +
+    '<table style="border-collapse:collapse;width:100%;"><tr style="background:#eee;"><th style="' + sel + '">Bulan</th><th style="' + sel + '">Mobil</th>' +
+    (adaLuar ? '<th style="' + sel + '">Omzet di luar aplikasi</th>' : '') +
+    '<th style="' + sel + '">Peredaran bruto</th><th style="' + sel + '">Kumulatif</th><th style="' + sel + '">Dasar pengenaan</th><th style="' + sel + '">PPh final ' + persen + '%</th></tr>' + baris + '</table>' +
+    '<h3 style="font-size:12px;margin:12px 0 4px;">Rincian harian ' + esc_(p.labelBulan) + ' (dari catatan aplikasi)</h3>' +
+    '<table style="border-collapse:collapse;"><tr style="background:#eee;"><th style="' + sel + '">Tanggal</th><th style="' + sel + '">Mobil</th><th style="' + sel + '">Peredaran bruto</th></tr>' + hari +
+    '<tr style="font-weight:bold;"><td style="' + sel + '">Jumlah</td><td style="' + kanan + '">' + mobilHari + '</td><td style="' + kanan + '">' + rp(totalHari) + '</td></tr></table>' +
+    '<h3 style="font-size:12px;margin:12px 0 4px;">Dasar hukum</h3><ol style="margin:0;padding-left:16px;">' +
+    p.rujukan.map(function (x) { return '<li style="margin-bottom:3px;">' + esc_(x) + '</li>'; }).join('') + '</ol>' +
+    '<p style="color:#555;margin-top:12px;">Peredaran bruto adalah seluruh pembayaran cuci yang tercatat, sebelum dibagi untuk upah pegawai, owner, dan kas. ' +
+    'Cuci gratis tercatat Rp0. PPh dihitung sebagai tarif dikali bagian peredaran bruto kumulatif yang melewati batas tidak dikenai PPh pada bulan tersebut. ' +
+    'Dokumen ini rekap dari aplikasi pencatatan usaha, bukan bukti setor. Dibuat ' + esc_(p.dibuat) + '.</p>' +
+    '</body></html>';
 }
 
 // ============================================================
@@ -803,12 +974,15 @@ function bacaTanggal_(nama, tanggal) {
   return keObjek_(h, nilai, awal + 2).filter(function (o) { return tanggalTeks_(o.tanggal) === tanggal; });
 }
 
-function jumlahKolom_(nama, kolom) {
+function bacaKolom_(nama, kolom) {
   const sh = sheet_(nama);
   const k = header_(sh).indexOf(kolom);
-  if (k === -1 || sh.getLastRow() < 2) return 0;
-  return sh.getRange(2, k + 1, sh.getLastRow() - 1, 1).getValues()
-    .reduce(function (s, r) { return s + (Number(r[0]) || 0); }, 0);
+  if (k === -1 || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, k + 1, sh.getLastRow() - 1, 1).getValues().map(function (r) { return r[0]; });
+}
+
+function jumlahKolom_(nama, kolom) {
+  return bacaKolom_(nama, kolom).reduce(function (s, v) { return s + (Number(v) || 0); }, 0);
 }
 
 function tambah_(nama, obj) {

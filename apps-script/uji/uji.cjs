@@ -11,7 +11,7 @@ const cek = (nama, kond, info) => { if (!kond) { gagal++; console.log('GAGAL:', 
 G.setup();
 G.setup(); // aman dijalankan ulang
 cek('tab dibuat', ['pegawai', 'absensi', 'transaksi_cuci', 'pengeluaran', 'config'].every((n) => sheets[n]));
-cek('config tidak dobel', sheets.config.getLastRow() === 13, sheets.config.getLastRow());
+cek('config tidak dobel', sheets.config.getLastRow() === 18, sheets.config.getLastRow());
 cek('contoh pegawai 2', sheets.pegawai.getLastRow() === 3);
 // set lokasi toko
 const cfgRows = sheets.config.data; cfgRows.find((r) => r[0] === 'lokasi_lat')[1] = '-5.1477'; cfgRows.find((r) => r[0] === 'lokasi_lng')[1] = '119.4327';
@@ -88,6 +88,30 @@ cek('pegawai tidak bisa ambil foto', !!rf.error && !rf.foto, rf);
 const luar = G.__drive.createFolder('Pribadi').createFile({ bytes: [9], getBytes: () => [9], getContentType: () => 'text/plain' }).getId();
 rf = post({ action: 'foto', token: tOwner, ids: [luar] });
 cek('file di luar folder foto tidak bisa dibaca', !rf.foto[luar], rf);
+
+// pajak: hanya ditampilkan, dihitung dari omzet kotor
+const bulanIni = r.hariIni.slice(0, 7);
+const setCfg = (k, v) => (cfgRows.find((x) => x[0] === k)[1] = v);
+let rp = post({ action: 'pajak', token: tOwner, bulan: bulanIni });
+cek('pajak di bawah batas bebas = 0', rp.omzet === 170000 && rp.pph === 0 && rp.kodeSetor === '411128-420' && rp.bulanan.length === Number(bulanIni.slice(5)) && rp.rujukan.length === 3, rp);
+setCfg('pajak_bebas_omzet', '100000');
+setCfg('omzet_luar_aplikasi', `${bulanIni}=50.000, 1999-01=999`);
+rp = post({ action: 'pajak', token: tOwner, bulan: bulanIni });
+cek('pajak di atas batas bebas', rp.omzet === 220000 && rp.kumulatif === 220000 && rp.pph === 600 && rp.harian.length === 1 && rp.harian[0].mobil === 3, rp);
+const [th, bl] = bulanIni.split('-').map(Number);
+cek('jatuh tempo tanggal 15 bulan berikutnya', rp.jatuhTempo === (bl === 12 ? `${th + 1}-01-15` : `${th}-${String(bl + 1).padStart(2, '0')}-15`), rp.jatuhTempo);
+rp = post({ action: 'pajak', token: tOwner, bulan: 'ngawur' });
+cek('bulan tidak valid = bulan ini', rp.bulan === bulanIni, rp.bulan);
+rp = post({ action: 'pajak', token: tBudi });
+cek('pegawai tidak bisa lihat pajak', !!rp.error && rp.pph === undefined, rp);
+setCfg('pajak_nama', 'Pemilik <Toko>');
+let pdf = post({ action: 'pajakPdf', token: tOwner, bulan: bulanIni });
+const isiPdf = Buffer.from(pdf.pdf || '', 'base64').toString('utf8');
+cek('pdf pajak', /^%PDF /.test(isiPdf) && isiPdf.includes('Rp600') && isiPdf.includes('411128-420') && isiPdf.includes('Nomor 20 Tahun 2026') && isiPdf.includes('Pemilik &lt;Toko&gt;'), pdf.nama);
+pdf = post({ action: 'pajakPdf', token: tOwner, bulan: bulanIni });
+const arsip = Object.values(drive).filter((f) => f.blob && f.blob.getName && f.blob.getName() === pdf.nama);
+cek('arsip pdf di Drive diganti, tidak menumpuk', arsip.length === 2 && arsip.filter((f) => !f.trashed).length === 1, arsip.length);
+setCfg('pajak_bebas_omzet', '500000000'); setCfg('omzet_luar_aplikasi', '');
 
 r = post({ action: 'pulang', token: tBudi });
 r = post({ action: 'status', token: tBudi });
