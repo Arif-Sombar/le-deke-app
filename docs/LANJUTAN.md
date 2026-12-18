@@ -38,6 +38,14 @@ Catatan ini untuk melanjutkan pekerjaan di sesi berikutnya.
 4. Tebak warna mobil dari foto, dihitung di HP lewat canvas.
 5. Perubahan Code.gs perlu login Google pemilik lagi supaya deployment yang lama bisa diperbarui.
 
+## Backend Apps Script (diperbarui 18 Des 2026)
+- Kode dari branch `claude/confident-feynman-r9zc4w` sudah terpasang. Deployment yang sama naik ke versi 2, URL tidak berubah.
+- Cadangan kode lama ada di Drive: `Code_lama_2026-12-18.gs`.
+- **Menunggu pemilik:**
+  1. Jalankan `setup` sekali dari editor Apps Script. Langkah ini menambah 7 baris config baru.
+  2. Isi `pajak_nama`, `pajak_npwp` (diketik sendiri oleh pemilik di Sheets, bukan lewat chat), dan `omzet_luar_aplikasi` (boleh kosong).
+  3. Jalankan `tutupAksesFotoLama` hanya setelah HP owner memakai APK baru. Ulangi sampai log menulis "selesai".
+
 ## Ditunda sampai pemilik ada di depan PC
 1. Buat keystore APK.
 2. Isi 5 GitHub Secrets (`LEDEKE_API_URL`, `LEDEKE_KEYSTORE_BASE64`, `LEDEKE_KEYSTORE_PASSWORD`,
