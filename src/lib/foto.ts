@@ -48,9 +48,9 @@ async function kecilkan(dataUrl: string): Promise<string> {
   }
 }
 
-// Ubah link Google Drive jadi link gambar kecil untuk ditampilkan
-export function thumbnailDrive(url: string | null, lebar = 200): string | null {
+// Ambil ID file dari link Google Drive yang disimpan di Sheets
+export function idDrive(url: string | null): string | null {
   if (!url) return null;
   const m = /\/d\/([\w-]+)/.exec(url) || /[?&]id=([\w-]+)/.exec(url);
-  return m ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w${lebar}` : url;
+  return m ? m[1] : null;
 }

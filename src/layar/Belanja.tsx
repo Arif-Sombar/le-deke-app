@@ -1,10 +1,16 @@
 import { useState } from 'react';
 import { panggil, pesanError } from '../lib/api';
 import { ambilFoto } from '../lib/foto';
+import { rupiah } from '../lib/harga';
 import { Halaman, Judul, KotakError, KotakFoto, TombolTeks, TombolUtama, gayaInput, gayaLabel } from '../komponen';
 import type { PropsLayar } from '../navigasi';
 
+// Belanja sebesar ini atau lebih dikonfirmasi dulu (mencegah salah ketik nol)
+const KONFIRMASI_BELANJA = 500000;
+
 export default function Belanja({ pengaturan, pindah }: PropsLayar) {
+  // Satu ID per form: kalau tombol Simpan ditekan lagi setelah koneksi putus, server tidak mencatat dua kali
+  const [idKirim] = useState(() => crypto.randomUUID());
   const [kategori, setKategori] = useState('');
   const [nominal, setNominal] = useState('');
   const [keterangan, setKeterangan] = useState('');
@@ -22,11 +28,15 @@ export default function Belanja({ pengaturan, pindah }: PropsLayar) {
     }
   }
 
+  const angka = Number(nominal);
+  const lewatBatas = pengaturan.belanjaMaks > 0 && angka > pengaturan.belanjaMaks;
+
   async function simpan() {
+    if (angka >= KONFIRMASI_BELANJA && !window.confirm(`Belanja ${rupiah(angka)}. Sudah benar?`)) return;
     setPending(true);
     setError(null);
     try {
-      await panggil('catatBelanja', { kategori, nominal: Number(nominal), keterangan, foto });
+      await panggil('catatBelanja', { idKirim, kategori, nominal: angka, keterangan, foto });
       pindah({ nama: 'dashboard' });
     } catch (e) {
       setError(pesanError(e));
@@ -34,7 +44,7 @@ export default function Belanja({ pengaturan, pindah }: PropsLayar) {
     }
   }
 
-  const siap = kategori !== '' && Number(nominal) > 0 && keterangan.trim().length >= 2 && Boolean(foto);
+  const siap = kategori !== '' && angka > 0 && !lewatBatas && keterangan.trim().length >= 2 && Boolean(foto);
 
   return (
     <Halaman>
@@ -68,6 +78,11 @@ export default function Belanja({ pengaturan, pindah }: PropsLayar) {
           onChange={(e) => setNominal(e.target.value)} placeholder="50000"
           style={{ ...gayaInput, height: 52, fontSize: 20, fontWeight: 700 }}
         />
+        {angka > 0 && (
+          <div style={{ fontSize: 12, fontWeight: 600, color: lewatBatas ? 'var(--danger)' : 'var(--text2)' }}>
+            {lewatBatas ? `Paling besar ${rupiah(pengaturan.belanjaMaks)}. Kalau memang lebih, minta owner mencatatnya.` : rupiah(angka)}
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col gap-1.5">

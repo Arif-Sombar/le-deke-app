@@ -53,15 +53,16 @@ function buatBackend(pathKode) {
       base64EncodeWebSafe: (x) => b64ws(typeof x === 'string' ? Buffer.from(x, 'utf8') : Buffer.from(x)),
       base64DecodeWebSafe: (s) => [...Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64')],
       base64Decode: (s) => [...Buffer.from(s, 'base64')],
+      base64Encode: (b) => Buffer.from(b).toString('base64'),
       computeHmacSha256Signature: (isi, kunci) => [...crypto.createHmac('sha256', kunci).update(isi).digest()],
-      newBlob: (bytes, mime, nama) => ({ bytes, mime, nama, getDataAsString: () => Buffer.from(bytes).toString('utf8') }),
+      newBlob: (bytes, mime, nama) => ({ bytes, mime, nama, getBytes: () => bytes, getContentType: () => mime, getDataAsString: () => Buffer.from(bytes).toString('utf8') }),
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => (props[k] = v) }) },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => (cache[k] = v), remove: (k) => delete cache[k] }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     DriveApp: {
-      Access: {}, Permission: {},
-      createFolder: (n) => folder(n),
+      Access: { PRIVATE: 'PRIVATE', ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, Permission: { NONE: 'NONE', VIEW: 'VIEW' },
+      createFolder: (n) => folder(n, null),
       getFolderById: (id) => { if (!drive[id]) throw new Error('no'); return drive[id]; },
       getFileById: (id) => { if (!drive[id]) throw new Error('no'); return drive[id]; },
     },
@@ -70,19 +71,32 @@ function buatBackend(pathKode) {
     Logger: { log: () => {} },
   };
   let idN = 0;
-  function folder(n) {
-    const id = 'F' + ++idN; const subs = {};
+  const iter = (arr) => { let i = 0; return { hasNext: () => i < arr.length, next: () => arr[i++] }; };
+  function folder(n, induk) {
+    const id = 'Folder' + String(++idN).padStart(6, '0'); const subs = {}; const files = [];
     const f = {
       getId: () => id, getUrl: () => 'url/' + id,
+      getParents: () => iter(induk ? [induk] : []),
       getFoldersByName: (s) => { const x = subs[s]; return { hasNext: () => !!x, next: () => x }; },
-      createFolder: (s) => (subs[s] = folder(s)),
-      createFile: (blob) => { const fid = 'file' + ++idN; const file = { blob, trashed: false, getId: () => fid, setSharing() {}, setTrashed(v) { file.trashed = v; } }; drive[fid] = file; return file; },
+      getFolders: () => iter(Object.values(subs)),
+      getFiles: () => iter(files.slice()),
+      createFolder: (s) => (subs[s] = folder(s, f)),
+      createFile: (blob) => {
+        const fid = 'File' + String(++idN).padStart(8, '0');
+        const file = {
+          blob, trashed: false, akses: 'PRIVATE', getId: () => fid,
+          getParents: () => iter([f]),
+          getBlob: () => blob, getThumbnail: () => ({ getBytes: () => [1, 2, 3], getContentType: () => 'image/png' }),
+          getSharingAccess: () => file.akses, setSharing(a) { file.akses = a; }, setTrashed(v) { file.trashed = v; },
+        };
+        drive[fid] = file; files.push(file); return file;
+      },
     };
     drive[id] = f; return f;
   }
 
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(pathKode, 'utf8') + '\nthis.__t={setup,doPost,doGet,bersihkanFoto};', ctx);
+  vm.runInContext(fs.readFileSync(pathKode, 'utf8') + '\nthis.__t={setup,doPost,doGet,bersihkanFoto,tutupAksesFotoLama,__drive:DriveApp};', ctx);
   const G = ctx.__t;
   const post = (body) => JSON.parse(G.doPost({ postData: { contents: JSON.stringify(body) } }).isi);
   return { G, post, sheets, drive };

@@ -16,6 +16,8 @@ const MAKS_GAGAL_LOGIN = 5;
 const KUNCI_LOGIN_DETIK = 15 * 60;
 const MAKS_UKURAN_FOTO = 6 * 1024 * 1024; // panjang teks base64
 const BATAS_HAPUS_PER_JALAN = 500;
+const MAKS_FOTO_PER_MINTA = 20;
+const PESAN_ERROR_UMUM = 'Terjadi kesalahan di server. Coba lagi sebentar; kalau masih gagal, hubungi owner.';
 
 // Pembagian tetap: 40% pegawai, 40% owner, 20% kas
 const BAGI = { pegawai: 0.4, owner: 0.4, kas: 0.2 };
@@ -48,6 +50,8 @@ const CONFIG_AWAL = [
   ['harga_luar_saja', '35000', 'Harga Cuci Luar Saja.'],
   ['harga_bus', '75000', 'Harga Cuci Bus.'],
   ['kategori_belanja', 'Kopi & konsumsi, Sabun & shampo, Pewangi & pembersih, Listrik & air, Perbaikan alat, Lainnya', 'Pisahkan dengan koma.'],
+  ['harga_custom_maks', '500000', 'Harga Khusus paling besar yang boleh diisi pegawai.'],
+  ['belanja_maks', '2000000', 'Nominal satu kali belanja paling besar yang boleh diisi pegawai.'],
   ['umur_foto_hari', '60', 'Foto lebih tua dari ini dihapus otomatis (datanya tetap).'],
   ['versi_minimal', '1', 'Kode versi APK paling lama yang masih boleh dipakai. Naikkan untuk memaksa update.'],
   ['link_apk', '', 'Link download APK terbaru (misal link Google Drive). Ditampilkan saat pegawai harus update.'],
@@ -145,8 +149,10 @@ function doPost(e) {
     return json_(fn(req, cfg));
   } catch (err) {
     if (err instanceof GagalSesi) return json_({ error: err.message, keluar: true });
+    if (err instanceof Gagal) return json_({ error: err.message });
+    // Error tak terduga (mis. dari layanan Google): detailnya hanya di log, bukan ke aplikasi
     console.error(err);
-    return json_({ error: err && err.message ? err.message : String(err) });
+    return json_({ error: PESAN_ERROR_UMUM });
   }
 }
 
@@ -159,6 +165,7 @@ const AKSI = {
   catatBelanja: aksiCatatBelanja,
   dashboard: aksiDashboard,
   admin: aksiAdmin,
+  foto: aksiFoto,
 };
 
 // ============================================================
@@ -167,22 +174,23 @@ const AKSI = {
 function aksiLogin(req) {
   const username = String(req.username || '').trim().toLowerCase();
   const pin = String(req.pin || '').trim();
-  if (!username || !pin) throw new Error('Username dan PIN wajib diisi.');
+  if (!username || !pin) throw new Gagal('Username dan PIN wajib diisi.');
 
   const cache = CacheService.getScriptCache();
   const kunciCache = 'gagal_' + username;
   const gagal = Number(cache.get(kunciCache) || 0);
   if (gagal >= MAKS_GAGAL_LOGIN) {
-    throw new Error('Terlalu banyak PIN salah. Coba lagi 15 menit lagi atau hubungi owner.');
+    throw new Gagal('Terlalu banyak PIN salah. Coba lagi 15 menit lagi atau hubungi owner.');
   }
 
   const p = cariPegawai_(username);
-  if (!p || p.status !== 'aktif') throw new Error('Username tidak ditemukan atau nonaktif.');
-  if (!pinCocok_(p.pin, pin)) {
+  // Pesan sama untuk username tidak ada dan PIN salah, supaya daftar username tidak bisa ditebak
+  if (!p || !pinCocok_(p.pin, pin)) {
     cache.put(kunciCache, String(gagal + 1), KUNCI_LOGIN_DETIK);
-    throw new Error('PIN salah.');
+    throw new Gagal('Username atau PIN salah.');
   }
   cache.remove(kunciCache);
+  if (p.status !== 'aktif') throw new Gagal('Akun tidak aktif. Hubungi owner.');
 
   return { token: buatToken_(username), username: username, nama: p.nama, peran: p.peran };
 }
@@ -191,9 +199,7 @@ function aksiLogin(req) {
 function aksiStatus(req, cfg) {
   const sesi = sesi_(req);
   const tanggal = hariIni_();
-  const absen = baca_('absensi').filter(function (a) {
-    return tanggalTeks_(a.tanggal) === tanggal && a.username === sesi.username;
-  })[0];
+  const absen = absenSaya_(tanggal, sesi.username);
   return {
     sesi: { username: sesi.username, nama: sesi.nama, peran: sesi.peran },
     sudahCheckin: Boolean(absen && absen.waktu_checkin),
@@ -207,15 +213,13 @@ function aksiCheckin(req, cfg) {
   const lat = Number(req.lat);
   const lng = Number(req.lng);
   if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) {
-    throw new Error('Lokasi GPS belum terdeteksi. Izinkan akses lokasi lalu coba lagi.');
+    throw new Gagal('Lokasi GPS belum terdeteksi. Izinkan akses lokasi lalu coba lagi.');
   }
   cekFoto_(req.foto, 'Foto stok kopi wajib diambil dulu.');
 
   const tanggal = hariIni_();
-  const sudah = baca_('absensi').some(function (a) {
-    return tanggalTeks_(a.tanggal) === tanggal && a.username === sesi.username && a.waktu_checkin;
-  });
-  if (sudah) return { ok: true };
+  const sudah = absenSaya_(tanggal, sesi.username);
+  if (sudah && sudah.waktu_checkin) return { ok: true };
 
   const tokoLat = Number(cfg.lokasi_lat);
   const tokoLng = Number(cfg.lokasi_lng);
@@ -227,10 +231,11 @@ function aksiCheckin(req, cfg) {
   const foto = simpanFoto_(req.foto, 'absensi', tanggal + '_' + sesi.username);
 
   kunci_(function () {
-    const lagi = baca_('absensi').some(function (a) {
-      return tanggalTeks_(a.tanggal) === tanggal && a.username === sesi.username && a.waktu_checkin;
-    });
-    if (lagi) return;
+    const lagi = absenSaya_(tanggal, sesi.username);
+    if (lagi && lagi.waktu_checkin) {
+      buangFoto_(foto); // check-in dikirim dua kali bersamaan: foto kedua tidak dipakai
+      return;
+    }
     tambah_('absensi', {
       tanggal: tanggal,
       username: sesi.username,
@@ -252,10 +257,8 @@ function aksiPulang(req) {
   const sesi = sesi_(req, 'pegawai');
   const tanggal = hariIni_();
   kunci_(function () {
-    const a = baca_('absensi').filter(function (x) {
-      return tanggalTeks_(x.tanggal) === tanggal && x.username === sesi.username && x.waktu_checkin && !x.waktu_checkout;
-    })[0];
-    if (a) ubah_('absensi', a._baris, { waktu_checkout: new Date(), checkout_manual: true });
+    const a = absenSaya_(tanggal, sesi.username);
+    if (a && a.waktu_checkin && !a.waktu_checkout) ubah_('absensi', a._baris, { waktu_checkout: new Date(), checkout_manual: true });
   });
   return { ok: true };
 }
@@ -264,67 +267,98 @@ function aksiCatatCuci(req, cfg) {
   const sesi = sesi_(req, 'pegawai');
   const plat = String(req.plat || '').toUpperCase().replace(/\s+/g, ' ').trim();
   const jenis = String(req.jenis || '');
-  if (plat.length < 3) throw new Error('Plat nomor wajib diisi.');
-  if (JENIS_LAYANAN.indexOf(jenis) === -1) throw new Error('Pilih jenis cuci dulu.');
+  if (plat.length < 3) throw new Gagal('Plat nomor wajib diisi.');
+  if (JENIS_LAYANAN.indexOf(jenis) === -1) throw new Gagal('Pilih jenis cuci dulu.');
   cekFoto_(req.foto, 'Foto mobil wajib diambil dulu.');
 
   let harga;
   if (jenis === 'custom') {
-    harga = Number(req.hargaCustom);
-    if (!isFinite(harga) || harga <= 0) throw new Error('Isi harga khusus dengan angka yang benar.');
+    harga = Math.round(Number(req.hargaCustom));
+    if (!isFinite(harga) || harga <= 0) throw new Gagal('Isi harga khusus dengan angka yang benar.');
+    const maks = Number(cfg.harga_custom_maks) || 0;
+    if (maks > 0 && harga > maks) throw new Gagal('Harga khusus paling besar ' + rupiah_(maks) + '. Kalau memang lebih, minta owner menaikkan batasnya.');
   } else {
-    harga = Number(cfg['harga_' + jenis]);
-    if (!isFinite(harga) || harga <= 0) throw new Error('Harga ' + jenis + ' belum diatur di tab config.');
+    harga = Math.round(Number(cfg['harga_' + jenis]));
+    if (!isFinite(harga) || harga <= 0) throw new Gagal('Harga ' + jenis + ' belum diatur di tab config.');
   }
 
   const tanggal = hariIni_();
-  const absen = baca_('absensi').filter(function (a) {
-    return tanggalTeks_(a.tanggal) === tanggal && a.username === sesi.username;
-  })[0];
-  if (!absen || !absen.waktu_checkin) throw new Error('Anda belum check-in hari ini.');
-  if (absen.waktu_checkout) throw new Error('Anda sudah tercatat pulang hari ini, tidak bisa mencatat mobil.');
+  const absen = absenSaya_(tanggal, sesi.username);
+  if (!absen || !absen.waktu_checkin) throw new Gagal('Anda belum check-in hari ini.');
+  if (absen.waktu_checkout) throw new Gagal('Anda sudah tercatat pulang hari ini, tidak bisa mencatat mobil.');
+
+  // Kiriman ulang (mis. koneksi putus setelah server menyimpan): kembalikan hasil yang sudah ada
+  const id = idKirim_(req);
+  const lama = cariId_('transaksi_cuci', tanggal, id);
+  if (lama) return hasilCuci_(lama);
 
   const foto = simpanFoto_(req.foto, 'transaksi', tanggal + '_' + plat.replace(/[^A-Z0-9]/g, ''));
 
   return kunci_(function () {
-    // Nomor antrian = urutan mobil hari ini (dihitung di dalam kunci supaya tidak dobel)
-    const nomor = baca_('transaksi_cuci').filter(function (t) {
-      return tanggalTeks_(t.tanggal) === tanggal;
-    }).length + 1;
+    const hariIni = bacaTanggal_('transaksi_cuci', tanggal);
+    const dobel = hariIni.filter(function (t) { return String(t.id) === id; })[0];
+    if (dobel) {
+      buangFoto_(foto);
+      return hasilCuci_(dobel);
+    }
+    // Nomor antrian = nomor terbesar hari ini + 1 (dihitung di dalam kunci supaya tidak dobel,
+    // dan tetap benar walau ada baris yang dihapus)
+    const nomor = hariIni.reduce(function (m, t) { return Math.max(m, Number(t.nomor_antrian) || 0); }, 0) + 1;
+    const bagi = bagiHasil_(harga);
     const baris = {
-      id: Utilities.getUuid().slice(0, 8),
+      id: id,
       tanggal: tanggal,
       nomor_antrian: nomor,
       plat_nomor: plat,
       jenis_layanan: jenis,
       harga: harga,
-      bagian_pegawai: harga * BAGI.pegawai,
-      bagian_owner: harga * BAGI.owner,
-      bagian_kas: harga * BAGI.kas,
+      bagian_pegawai: bagi.pegawai,
+      bagian_owner: bagi.owner,
+      bagian_kas: bagi.kas,
       waktu_masuk: new Date(),
       dicatat_oleh: sesi.nama,
       foto_url: foto,
     };
     tambah_('transaksi_cuci', baris);
-    return { nomor_antrian: nomor, plat_nomor: plat, jenis_layanan: jenis, harga: harga };
+    return hasilCuci_(baris);
   });
+}
+
+function hasilCuci_(t) {
+  return { nomor_antrian: Number(t.nomor_antrian), plat_nomor: String(t.plat_nomor), jenis_layanan: t.jenis_layanan, harga: Number(t.harga) };
+}
+
+// Rupiah bulat; bagian kas = sisa, supaya jumlah ketiganya selalu sama dengan harga
+function bagiHasil_(harga) {
+  const pegawai = Math.round(harga * BAGI.pegawai);
+  const owner = Math.round(harga * BAGI.owner);
+  return { pegawai: pegawai, owner: owner, kas: harga - pegawai - owner };
 }
 
 function aksiCatatBelanja(req, cfg) {
   const sesi = sesi_(req, 'pegawai');
   const kategori = String(req.kategori || '');
-  const nominal = Number(req.nominal);
+  const nominal = Math.round(Number(req.nominal));
   const keterangan = String(req.keterangan || '').trim();
-  if (daftarKategori_(cfg).indexOf(kategori) === -1) throw new Error('Pilih kategori belanja dulu.');
-  if (!isFinite(nominal) || nominal <= 0) throw new Error('Isi nominal dengan angka yang benar.');
-  if (keterangan.length < 2) throw new Error('Isi keterangan belanja (apa yang dibeli).');
+  if (daftarKategori_(cfg).indexOf(kategori) === -1) throw new Gagal('Pilih kategori belanja dulu.');
+  if (!isFinite(nominal) || nominal <= 0) throw new Gagal('Isi nominal dengan angka yang benar.');
+  const maks = Number(cfg.belanja_maks) || 0;
+  if (maks > 0 && nominal > maks) throw new Gagal('Nominal belanja paling besar ' + rupiah_(maks) + '. Kalau memang lebih, minta owner mencatatnya.');
+  if (keterangan.length < 2) throw new Gagal('Isi keterangan belanja (apa yang dibeli).');
   cekFoto_(req.foto, 'Foto struk/barang wajib diambil dulu.');
 
   const tanggal = hariIni_();
+  const id = idKirim_(req);
+  if (cariId_('pengeluaran', tanggal, id)) return { ok: true };
+
   const foto = simpanFoto_(req.foto, 'belanja', tanggal + '_' + Date.now());
   kunci_(function () {
+    if (cariId_('pengeluaran', tanggal, id)) {
+      buangFoto_(foto);
+      return;
+    }
     tambah_('pengeluaran', {
-      id: Utilities.getUuid().slice(0, 8),
+      id: id,
       tanggal: tanggal,
       waktu: new Date(),
       kategori: kategori,
@@ -365,21 +399,42 @@ function aksiAdmin(req) {
     .map(function (p) { return { username: String(p.username).toLowerCase(), nama: p.nama }; })
     .sort(function (a, b) { return String(a.nama).localeCompare(String(b.nama)); });
 
-  const semuaTrx = baca_('transaksi_cuci');
-  const semuaBelanja = baca_('pengeluaran');
-  const saldoKas =
-    semuaTrx.reduce(function (s, t) { return s + (Number(t.bagian_kas) || 0); }, 0) -
-    semuaBelanja.reduce(function (s, b) { return s + (Number(b.nominal) || 0); }, 0);
+  // Saldo dihitung dari dua kolom saja, bukan seluruh isi tab, supaya tetap cepat walau data bertahun-tahun
+  const saldoKas = jumlahKolom_('transaksi_cuci', 'bagian_kas') - jumlahKolom_('pengeluaran', 'nominal');
 
   return {
     tanggal: tanggal,
     hariIni: hariIni_(),
     pegawai: pegawai,
     absensi: absensiTanggal_(tanggal),
-    transaksi: semuaTrx.filter(function (t) { return tanggalTeks_(t.tanggal) === tanggal; }).map(barisTrx_).sort(urutWaktuTurun_('waktu_masuk')),
-    belanja: semuaBelanja.filter(function (b) { return tanggalTeks_(b.tanggal) === tanggal; }).map(barisBelanja_).sort(urutWaktuTurun_('waktu')),
+    transaksi: transaksiTanggal_(tanggal),
+    belanja: belanjaTanggal_(tanggal),
     saldoKas: saldoKas,
   };
+}
+
+// Foto untuk menu owner. Foto di Drive tidak dibagikan ke publik, jadi aplikasi mengambilnya
+// lewat sini: kecil = gambar mini (banyak sekaligus), besar = foto asli (satu).
+function aksiFoto(req) {
+  sesi_(req, 'owner');
+  const ids = (Array.isArray(req.ids) ? req.ids : []).map(String).filter(function (x) { return /^[\w-]{10,}$/.test(x); });
+  if (ids.length === 0) return { foto: {} };
+  const besar = req.ukuran === 'besar';
+  if (ids.length > (besar ? 1 : MAKS_FOTO_PER_MINTA)) throw new Gagal('Terlalu banyak foto diminta sekaligus.');
+  const indukId = folderFoto_().getId();
+  const hasil = {};
+  ids.forEach(function (id) {
+    let file;
+    try { file = DriveApp.getFileById(id); } catch (err) { return; } // sudah terhapus
+    // Hanya file di dalam folder foto aplikasi: token owner tidak boleh dipakai membaca isi Drive lain
+    if (!diFolderFoto_(file, indukId)) return;
+    let blob = null;
+    try { blob = besar ? file.getBlob() : file.getThumbnail(); } catch (err) { blob = null; }
+    if (!blob) return;
+    const mime = blob.getContentType() || 'image/jpeg';
+    hasil[id] = 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes());
+  });
+  return { foto: hasil };
 }
 
 // ============================================================
@@ -403,7 +458,8 @@ function bersihkanFoto() {
     nilai.forEach(function (r, i) {
       if (dihapus >= BATAS_HAPUS_PER_JALAN) return;
       const url = String(r[kFoto] || '');
-      if (!url || tanggalTeks_(r[kTgl]) >= batas) return;
+      const tgl = tanggalTeks_(r[kTgl]);
+      if (!url || !tgl || tgl >= batas) return;
       const id = idDrive_(url);
       if (id) {
         try { DriveApp.getFileById(id).setTrashed(true); } catch (err) { /* sudah terhapus */ }
@@ -419,10 +475,32 @@ function bersihkanFoto() {
 // ============================================================
 // SESI & TOKEN
 // ============================================================
+// Kesalahan yang pesannya memang untuk pengguna. Error lain tidak dikirim apa adanya ke aplikasi.
+function Gagal(pesan) {
+  this.message = pesan;
+}
+Gagal.prototype = Object.create(Error.prototype);
+
+// Sesi tidak berlaku: aplikasi kembali ke layar login
 function GagalSesi(pesan) {
   this.message = pesan;
 }
 GagalSesi.prototype = Object.create(Error.prototype);
+
+// ID kiriman dari aplikasi (dibuat sekali per form), dipakai sebagai id baris supaya
+// kiriman ulang tidak tercatat dua kali. Aplikasi versi lama tidak mengirimnya.
+function idKirim_(req) {
+  const id = String(req.idKirim || '');
+  return /^[A-Za-z0-9-]{8,40}$/.test(id) ? id : Utilities.getUuid().slice(0, 8);
+}
+
+function cariId_(nama, tanggal, id) {
+  return bacaTanggal_(nama, tanggal).filter(function (x) { return String(x.id) === id; })[0] || null;
+}
+
+function rupiah_(n) {
+  return 'Rp' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
 
 function rahasia_() {
   const props = PropertiesService.getScriptProperties();
@@ -456,7 +534,7 @@ function sesi_(req, peranWajib) {
   if (!data.exp || data.exp < Date.now()) throw new GagalSesi('Sesi habis. Silakan masuk lagi.');
   const p = cariPegawai_(data.u);
   if (!p || p.status !== 'aktif') throw new GagalSesi('Akun tidak aktif. Hubungi owner.');
-  if (peranWajib && p.peran !== peranWajib) throw new Error('Menu ini bukan untuk akun Anda.');
+  if (peranWajib && p.peran !== peranWajib) throw new Gagal('Menu ini bukan untuk akun Anda.');
   return { username: data.u, nama: p.nama, peran: p.peran };
 }
 
@@ -479,9 +557,14 @@ function pinCocok_(tersimpan, pin) {
 // ============================================================
 // DATA
 // ============================================================
+function absenSaya_(tanggal, username) {
+  return bacaTanggal_('absensi', tanggal).filter(function (a) {
+    return String(a.username).trim().toLowerCase() === username;
+  })[0] || null;
+}
+
 function absensiTanggal_(tanggal) {
-  return baca_('absensi')
-    .filter(function (a) { return tanggalTeks_(a.tanggal) === tanggal; })
+  return bacaTanggal_('absensi', tanggal)
     .map(function (a) {
       return {
         username: String(a.username).toLowerCase(),
@@ -496,15 +579,13 @@ function absensiTanggal_(tanggal) {
 }
 
 function transaksiTanggal_(tanggal) {
-  return baca_('transaksi_cuci')
-    .filter(function (t) { return tanggalTeks_(t.tanggal) === tanggal; })
+  return bacaTanggal_('transaksi_cuci', tanggal)
     .map(barisTrx_)
     .sort(urutWaktuTurun_('waktu_masuk'));
 }
 
 function belanjaTanggal_(tanggal) {
-  return baca_('pengeluaran')
-    .filter(function (b) { return tanggalTeks_(b.tanggal) === tanggal; })
+  return bacaTanggal_('pengeluaran', tanggal)
     .map(barisBelanja_)
     .sort(urutWaktuTurun_('waktu'));
 }
@@ -565,6 +646,8 @@ function pengaturanPublik_(cfg) {
       bus: Number(cfg.harga_bus) || 0,
     },
     kategoriBelanja: daftarKategori_(cfg),
+    hargaCustomMaks: Number(cfg.harga_custom_maks) || 0,
+    belanjaMaks: Number(cfg.belanja_maks) || 0,
     versiMinimal: Number(cfg.versi_minimal) || 0,
     linkApk: cfg.link_apk || '',
   };
@@ -598,22 +681,59 @@ function folderFoto_(sub) {
 
 function cekFoto_(dataUrl, pesan) {
   const s = String(dataUrl || '');
-  if (!/^data:image\/(jpeg|png|webp);base64,/.test(s)) throw new Error(pesan);
-  if (s.length > MAKS_UKURAN_FOTO) throw new Error('Ukuran foto terlalu besar.');
+  if (!/^data:image\/(jpeg|png|webp);base64,/.test(s)) throw new Gagal(pesan);
+  if (s.length > MAKS_UKURAN_FOTO) throw new Gagal('Ukuran foto terlalu besar.');
 }
 
 function simpanFoto_(dataUrl, sub, nama) {
   const m = /^data:(image\/\w+);base64,(.+)$/.exec(String(dataUrl));
   const ext = m[1] === 'image/png' ? 'png' : m[1] === 'image/webp' ? 'webp' : 'jpg';
   const blob = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], nama + '.' + ext);
+  // Tidak dibagikan ke publik: owner melihatnya lewat aksi `foto`
   const file = folderFoto_(sub).createFile(blob);
-  try {
-    // Supaya foto bisa ditampilkan di menu owner pada aplikasi
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  } catch (err) {
-    console.warn('Gagal mengatur berbagi foto: ' + err);
-  }
   return 'https://drive.google.com/file/d/' + file.getId() + '/view';
+}
+
+function buangFoto_(url) {
+  const id = idDrive_(String(url || ''));
+  if (!id) return;
+  try { DriveApp.getFileById(id).setTrashed(true); } catch (err) { /* sudah terhapus */ }
+}
+
+// File ada di "Le-Deke Foto" atau salah satu subfoldernya (absensi, transaksi, belanja)
+function diFolderFoto_(file, indukId) {
+  const parents = file.getParents();
+  while (parents.hasNext()) {
+    const p = parents.next();
+    if (p.getId() === indukId) return true;
+    const kakek = p.getParents();
+    while (kakek.hasNext()) if (kakek.next().getId() === indukId) return true;
+  }
+  return false;
+}
+
+// Jalankan sekali dari editor Apps Script untuk mencabut akses "siapa saja yang punya link"
+// dari foto lama (versi sebelumnya membagikan foto ke publik). Kalau berhenti karena batas
+// waktu, jalankan lagi sampai log menulis "selesai".
+function tutupAksesFotoLama() {
+  const mulai = Date.now();
+  let diubah = 0;
+  const sub = folderFoto_().getFolders();
+  while (sub.hasNext()) {
+    const files = sub.next().getFiles();
+    while (files.hasNext()) {
+      if (Date.now() - mulai > 5 * 60 * 1000) {
+        Logger.log('Belum selesai (' + diubah + ' foto diubah). Jalankan lagi.');
+        return;
+      }
+      const f = files.next();
+      if (f.getSharingAccess() !== DriveApp.Access.PRIVATE) {
+        f.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+        diubah++;
+      }
+    }
+  }
+  Logger.log('Akses foto lama selesai ditutup: ' + diubah + ' foto diubah.');
 }
 
 function idDrive_(url) {
@@ -631,7 +751,7 @@ function ss_() {
 
 function sheet_(nama) {
   const sh = ss_().getSheetByName(nama);
-  if (!sh) throw new Error('Tab "' + nama + '" tidak ada. Jalankan fungsi setup di Apps Script.');
+  if (!sh) throw new Gagal('Tab "' + nama + '" tidak ada. Jalankan fungsi setup di Apps Script.');
   return sh;
 }
 
@@ -644,17 +764,49 @@ function header_(sh) {
 function baca_(nama) {
   const sh = sheet_(nama);
   if (sh.getLastRow() < 2) return [];
-  const nilai = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
-  const h = nilai[0].map(function (k) { return String(k).trim(); });
+  const nilai = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues();
+  return keObjek_(header_(sh), nilai, 2);
+}
+
+function keObjek_(h, nilai, barisAwal) {
   const hasil = [];
-  for (let i = 1; i < nilai.length; i++) {
-    const r = nilai[i];
-    if (r.every(function (v) { return v === ''; })) continue;
-    const o = { _baris: i + 1 };
+  nilai.forEach(function (r, i) {
+    if (r.every(function (v) { return v === ''; })) return;
+    const o = { _baris: barisAwal + i };
     h.forEach(function (k, j) { if (k) o[k] = r[j]; });
     hasil.push(o);
-  }
+  });
   return hasil;
+}
+
+// Baris dengan tanggal tertentu saja. Yang dibaca utuh hanya kolom tanggal, lalu potongan
+// baris dari kemunculan pertama sampai terakhir tanggal itu (data ditambah berurutan per hari).
+function bacaTanggal_(nama, tanggal) {
+  const sh = sheet_(nama);
+  const akhir = sh.getLastRow();
+  if (akhir < 2) return [];
+  const h = header_(sh);
+  const kTgl = h.indexOf('tanggal');
+  if (kTgl === -1) return [];
+  const tgl = sh.getRange(2, kTgl + 1, akhir - 1, 1).getValues();
+  let awal = -1;
+  let ujung = -1;
+  tgl.forEach(function (r, i) {
+    if (tanggalTeks_(r[0]) !== tanggal) return;
+    if (awal === -1) awal = i;
+    ujung = i;
+  });
+  if (awal === -1) return [];
+  const nilai = sh.getRange(awal + 2, 1, ujung - awal + 1, h.length).getValues();
+  return keObjek_(h, nilai, awal + 2).filter(function (o) { return tanggalTeks_(o.tanggal) === tanggal; });
+}
+
+function jumlahKolom_(nama, kolom) {
+  const sh = sheet_(nama);
+  const k = header_(sh).indexOf(kolom);
+  if (k === -1 || sh.getLastRow() < 2) return 0;
+  return sh.getRange(2, k + 1, sh.getLastRow() - 1, 1).getValues()
+    .reduce(function (s, r) { return s + (Number(r[0]) || 0); }, 0);
 }
 
 function tambah_(nama, obj) {
@@ -684,7 +836,7 @@ function ubah_(nama, baris, obj) {
 
 function kunci_(fn) {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) throw new Error('Server sedang sibuk, coba lagi sebentar.');
+  if (!lock.tryLock(20000)) throw new Gagal('Server sedang sibuk, coba lagi sebentar.');
   try {
     const hasil = fn();
     SpreadsheetApp.flush();

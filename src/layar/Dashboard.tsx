@@ -73,7 +73,7 @@ export default function Dashboard({ sesi, pindah, keluar }: PropsLayar) {
   }
 
   const saya = data.absensi.find((a) => a.username === data.saya)!;
-  const upahSaya = hitungUpahPerPegawai(data.tanggal, data.transaksi, data.absensi).get(data.saya) ?? 0;
+  const upahSaya = hitungUpahPerPegawai(data.transaksi, data.absensi).get(data.saya) ?? 0;
   const sudahPulang = Boolean(saya.waktu_checkout);
 
   return (
@@ -98,7 +98,6 @@ export default function Dashboard({ sesi, pindah, keluar }: PropsLayar) {
           {data.transaksi.length} mobil hari ini · masuk {jamWita(saya.waktu_checkin)}
           {sudahPulang ? ` · pulang ${jamWita(saya.waktu_checkout)}` : ''}
         </div>
-        <div style={{ fontSize: 11, opacity: 0.75, marginTop: 6 }}>Angka final ditentukan saat closing jam 17:00.</div>
       </div>
 
       {!sudahPulang && (
@@ -156,7 +155,7 @@ export default function Dashboard({ sesi, pindah, keluar }: PropsLayar) {
             {pulangPending ? 'Menyimpan...' : 'Saya Pulang Sekarang'}
           </button>
           <div style={{ fontSize: 11, color: 'var(--text2)', textAlign: 'center', marginTop: 6 }}>
-            Kalau tidak ditekan, Anda dianggap bekerja sampai jam 17:00.
+            Tekan saat selesai bekerja. Selama belum ditekan, Anda ikut mendapat bagian dari setiap mobil.
           </div>
         </div>
       )}

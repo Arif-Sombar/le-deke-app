@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { panggil, pesanError } from '../lib/api';
 import { bacaPlat } from '../lib/bacaPlat';
 import { ambilFoto } from '../lib/foto';
@@ -7,7 +7,16 @@ import { Halaman, Judul, KotakError, KotakFoto, TombolTeks, TombolUtama, gayaInp
 import type { HasilCuci, PropsLayar } from '../navigasi';
 
 export default function Cuci({ pengaturan, pindah }: PropsLayar) {
-  const [plat, setPlat] = useState('');
+  // Satu ID per form: kalau tombol Simpan ditekan lagi setelah koneksi putus, server tidak mencatat dua kali
+  const [idKirim] = useState(() => crypto.randomUUID());
+  const [plat, setPlatState] = useState('');
+  // Nilai terbaru untuk dibaca setelah ML Kit selesai (state di dalam fungsi async sudah basi)
+  const platRef = useRef('');
+  const platOtomatisRef = useRef<string | null>(null);
+  function setPlat(v: string) {
+    platRef.current = v;
+    setPlatState(v);
+  }
   const [jenis, setJenis] = useState<JenisLayanan | ''>('');
   const [hargaCustom, setHargaCustom] = useState('');
   const [foto, setFoto] = useState<string | null>(null);
@@ -33,21 +42,31 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
     setMembaca(true);
     const terbaca = await bacaPlat(f);
     setMembaca(false);
-    // Jangan timpa plat yang sudah diketik sendiri oleh pegawai
-    const bolehIsi = plat.trim() === '' || plat === platOtomatis;
+    // Jangan timpa plat yang sudah diketik sendiri oleh pegawai (termasuk selama foto dibaca)
+    const sekarang = platRef.current;
+    const bolehIsi = sekarang.trim() === '' || sekarang === platOtomatisRef.current;
     if (terbaca && bolehIsi) {
       setPlat(terbaca);
+      platOtomatisRef.current = terbaca;
       setPlatOtomatis(terbaca);
     } else if (!terbaca && bolehIsi) {
       setTidakTerbaca(true);
     }
   }
 
+  const hargaKhusus = Number(hargaCustom);
+  const hargaNormalMaks = Math.max(pengaturan.harga.full, pengaturan.harga.luar_saja, pengaturan.harga.bus);
+  const lewatBatas = jenis === 'custom' && pengaturan.hargaCustomMaks > 0 && hargaKhusus > pengaturan.hargaCustomMaks;
+
   async function simpan() {
+    // Salah ketik satu nol langsung menaikkan upah & kas, jadi harga yang jauh di atas normal dikonfirmasi dulu
+    if (jenis === 'custom' && hargaNormalMaks > 0 && hargaKhusus > 2 * hargaNormalMaks) {
+      if (!window.confirm(`Harga khusus ${rupiah(hargaKhusus)} jauh di atas harga biasa. Sudah benar?`)) return;
+    }
     setPending(true);
     setError(null);
     try {
-      const hasil = await panggil<HasilCuci>('catatCuci', { plat, jenis, hargaCustom: Number(hargaCustom), foto });
+      const hasil = await panggil<HasilCuci>('catatCuci', { idKirim, plat, jenis, hargaCustom: hargaKhusus, foto });
       pindah({ nama: 'berhasil', hasil });
     } catch (e) {
       setError(pesanError(e));
@@ -55,8 +74,8 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
     }
   }
 
-  const hargaOk = jenis !== 'custom' || Number(hargaCustom) > 0;
-  const siap = plat.trim().length >= 3 && jenis !== '' && hargaOk && Boolean(foto);
+  const hargaOk = jenis !== 'custom' || (hargaKhusus > 0 && !lewatBatas);
+  const siap = plat.trim().length >= 3 && jenis !== '' && hargaOk && Boolean(foto) && !membaca;
 
   return (
     <Halaman>
@@ -107,6 +126,11 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
             onChange={(e) => setHargaCustom(e.target.value)} placeholder="Harga (Rp)"
             style={{ ...gayaInput, fontSize: 16 }}
           />
+        )}
+        {jenis === 'custom' && hargaKhusus > 0 && (
+          <div style={{ fontSize: 12, fontWeight: 600, color: lewatBatas ? 'var(--danger)' : 'var(--text2)' }}>
+            {lewatBatas ? `Paling besar ${rupiah(pengaturan.hargaCustomMaks)}. Kalau memang lebih, minta owner menaikkan batasnya.` : rupiah(hargaKhusus)}
+          </div>
         )}
       </div>
 
