@@ -13,7 +13,7 @@ Susunannya:
 
 ## 1. Buat Google Sheets dan pasang Apps Script
 
-1. Buka [sheets.new](https://sheets.new) dengan akun Google milik toko, lalu beri nama, misalnya **Le-Deke Data**.
+1. Buka file Sheets **Le-Deke Data** di folder Drive toko. Kalau belum ada, buat dulu lewat [sheets.new](https://sheets.new) dengan akun Google milik toko, lalu beri nama **Le-Deke Data**.
 2. Pilih menu **Extensions → Apps Script**.
 3. Di editor yang terbuka:
    - Hapus semua isi `Code.gs`, lalu tempel isi file [`apps-script/Code.gs`](../apps-script/Code.gs) dari repo ini.
@@ -21,7 +21,7 @@ Susunannya:
    - Klik **Save** (ikon disket).
 4. Di bagian atas editor, pilih fungsi **`setup`**, lalu klik **Run**.
    - Google akan meminta izin. Klik **Review permissions**, pilih akun toko, lalu **Advanced → Go to ... (unsafe) → Allow**. Peringatan "unsafe" ini muncul karena skripnya buatan sendiri, bukan dari Google.
-   - Setelah selesai, Sheets Anda akan punya tab `pegawai`, `absensi`, `transaksi_cuci`, `pengeluaran`, dan `config`. Di Google Drive juga akan muncul folder **Le-Deke Foto**.
+   - Setelah selesai, Sheets Anda akan punya tab `pegawai`, `absensi`, `transaksi_cuci`, `pengeluaran`, dan `config`. Di folder yang sama dengan file Sheets juga akan muncul folder **Le-Deke Foto**.
 
 ## 2. Isi data awal di Sheets
 

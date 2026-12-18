@@ -572,7 +572,14 @@ function folderFoto_(sub) {
     try { induk = DriveApp.getFolderById(id); } catch (err) { induk = null; }
   }
   if (!induk) {
-    induk = DriveApp.createFolder('Le-Deke Foto');
+    // Buat "Le-Deke Foto" di folder yang sama dengan file Sheets ini (kalau bisa), bukan di root Drive
+    let tempat = null;
+    try {
+      const parents = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId()).getParents();
+      if (parents.hasNext()) tempat = parents.next();
+    } catch (err) { tempat = null; }
+    const ada = tempat ? tempat.getFoldersByName('Le-Deke Foto') : null;
+    induk = ada && ada.hasNext() ? ada.next() : (tempat || DriveApp).createFolder('Le-Deke Foto');
     props.setProperty('FOLDER_FOTO', induk.getId());
   }
   if (!sub) return induk;
