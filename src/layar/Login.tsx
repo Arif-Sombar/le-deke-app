@@ -1,26 +1,70 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { panggil, pesanError, type Peran } from '../lib/api';
 import { KotakError, gayaInput, gayaLabel } from '../komponen';
 import { VERSI_NAMA } from '../lib/versi';
 
 type HasilLogin = { token: string; username: string; nama: string; peran: Peran };
+type NamaPegawai = { username: string; nama: string };
+
+// Daftar nama disimpan di HP supaya pilihan langsung muncul walau sinyal lambat
+const KUNCI_DAFTAR = 'ledeke_daftar_pegawai';
+const KUNCI_TERAKHIR = 'ledeke_username_terakhir';
+
+function bacaDaftar(): NamaPegawai[] {
+  try {
+    const d = JSON.parse(localStorage.getItem(KUNCI_DAFTAR) || '[]');
+    return Array.isArray(d) ? d : [];
+  } catch {
+    return [];
+  }
+}
 
 export default function Login({ pesanAwal, onMasuk }: { pesanAwal?: string; onMasuk: (h: HasilLogin) => void }) {
-  const [username, setUsername] = useState('');
+  const [daftar, setDaftar] = useState<NamaPegawai[]>(bacaDaftar);
+  const [memuatDaftar, setMemuatDaftar] = useState(true);
+  // Mode ketik username: untuk owner, atau kalau daftar nama tidak bisa dimuat
+  const [ketikUsername, setKetikUsername] = useState(false);
+  const [username, setUsername] = useState(() => {
+    const terakhir = localStorage.getItem(KUNCI_TERAKHIR) || '';
+    return bacaDaftar().some((p) => p.username === terakhir) ? terakhir : '';
+  });
   const [pin, setPin] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(pesanAwal ?? null);
 
+  useEffect(() => {
+    let batal = false;
+    panggil<{ pegawai: NamaPegawai[] }>('daftarPegawai')
+      .then((h) => {
+        if (batal) return;
+        setDaftar(h.pegawai);
+        localStorage.setItem(KUNCI_DAFTAR, JSON.stringify(h.pegawai));
+      })
+      .catch(() => { /* pakai daftar yang tersimpan, atau ketik username */ })
+      .finally(() => { if (!batal) setMemuatDaftar(false); });
+    return () => { batal = true; };
+  }, []);
+
+  const pakaiPilihan = !ketikUsername && daftar.length > 0;
+
+  function gantiMode(ketik: boolean) {
+    setKetikUsername(ketik);
+    setUsername('');
+    setPin('');
+    setError(null);
+  }
+
   async function masuk(e: React.FormEvent) {
     e.preventDefault();
     if (!username.trim() || !pin.trim()) {
-      setError('Username dan PIN wajib diisi.');
+      setError(pakaiPilihan ? 'Pilih nama Anda dan isi PIN.' : 'Username dan PIN wajib diisi.');
       return;
     }
     setPending(true);
     setError(null);
     try {
       const h = await panggil<HasilLogin>('login', { username, pin });
+      if (h.peran === 'pegawai') localStorage.setItem(KUNCI_TERAKHIR, h.username);
       onMasuk(h);
     } catch (err) {
       setError(pesanError(err));
@@ -46,15 +90,28 @@ export default function Login({ pesanAwal, onMasuk }: { pesanAwal?: string; onMa
       <form onSubmit={masuk} className="w-full max-w-sm flex flex-col gap-4 rounded-2xl" style={{ background: 'var(--card)', border: '1px solid var(--border)', padding: 24 }}>
         <div style={{ fontSize: 15, fontWeight: 700 }}>Masuk</div>
 
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="username" style={gayaLabel}>Username</label>
-          <input
-            id="username" type="text" placeholder="contoh: budi" value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoCapitalize="none" autoCorrect="off" autoComplete="username" spellCheck={false}
-            style={{ ...gayaInput, height: 44, fontSize: 14 }}
-          />
-        </div>
+        {pakaiPilihan ? (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="nama" style={gayaLabel}>Nama</label>
+            <select
+              id="nama" value={username} onChange={(e) => setUsername(e.target.value)}
+              style={{ ...gayaInput, height: 48, fontSize: 16, fontWeight: 600, color: username ? 'var(--text)' : 'var(--text2)' }}
+            >
+              <option value="" disabled>Pilih nama Anda</option>
+              {daftar.map((p) => <option key={p.username} value={p.username}>{p.nama}</option>)}
+            </select>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="username" style={gayaLabel}>Username</label>
+            <input
+              id="username" type="text" placeholder={memuatDaftar ? 'Memuat daftar nama...' : 'Ketik username'} value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoCapitalize="none" autoCorrect="off" autoComplete="username" spellCheck={false}
+              style={{ ...gayaInput, height: 44, fontSize: 14 }}
+            />
+          </div>
+        )}
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="pin" style={gayaLabel}>PIN</label>
@@ -75,7 +132,12 @@ export default function Login({ pesanAwal, onMasuk }: { pesanAwal?: string; onMa
         </button>
       </form>
 
-      <div style={{ marginTop: 20, fontSize: 12, color: 'var(--text2)' }}>Lupa PIN? Hubungi owner toko.</div>
+      {daftar.length > 0 && (
+        <button type="button" onClick={() => gantiMode(!ketikUsername)} style={{ marginTop: 20, fontSize: 13, fontWeight: 600, color: 'var(--primary)', padding: '10px 12px' }}>
+          {ketikUsername ? 'Kembali ke pilihan nama' : 'Masuk sebagai owner'}
+        </button>
+      )}
+      <div style={{ marginTop: daftar.length > 0 ? 4 : 20, fontSize: 12, color: 'var(--text2)' }}>Lupa PIN? Hubungi owner toko.</div>
       <div style={{ marginTop: 6, fontSize: 11, color: 'var(--text2)' }}>Versi {VERSI_NAMA}</div>
     </div>
   );

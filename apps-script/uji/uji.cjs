@@ -18,6 +18,13 @@ const cfgRows = sheets.config.data; cfgRows.find((r) => r[0] === 'lokasi_lat')[1
 // PIN tersimpan sebagai angka (nol depan hilang)
 sheets.pegawai.data.push(['siti', 'Siti', 123, 'pegawai', 'aktif']);
 
+{
+  // baris nonaktif & owner tidak ikut daftar pilihan nama
+  sheets.pegawai.data.push(['lama', 'Pegawai Lama', '1111', 'pegawai', 'nonaktif']);
+  const d = post({ action: 'daftarPegawai' });
+  const nama = (d.pegawai || []).map((p) => p.username).join(',');
+  cek('daftar pegawai: hanya pegawai aktif, urut nama, tanpa PIN', nama === 'budi,siti' && d.pegawai.every((p) => !('pin' in p)), d);
+}
 cek('doGet', JSON.parse(G.doGet().isi).ok && /aktif/.test(JSON.parse(G.doGet().isi).pesan));
 let r = post({ action: 'login', username: 'budi', pin: '0000' });
 cek('pin salah', r.error === 'Username atau PIN salah.', r);

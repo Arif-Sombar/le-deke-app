@@ -172,6 +172,7 @@ function doPost(e) {
 }
 
 const AKSI = {
+  daftarPegawai: aksiDaftarPegawai,
   login: aksiLogin,
   status: aksiStatus,
   checkin: aksiCheckin,
@@ -188,6 +189,20 @@ const AKSI = {
 // ============================================================
 // AKSI
 // ============================================================
+// Daftar nama untuk pilihan di layar login (tanpa sesi). Hanya pegawai aktif;
+// akun owner tidak ditampilkan dan tetap masuk dengan mengetik username.
+function aksiDaftarPegawai() {
+  const pegawai = baca_('pegawai')
+    .filter(function (p) {
+      return String(p.status || '').trim().toLowerCase() === 'aktif' &&
+        String(p.peran || '').trim().toLowerCase() !== 'owner' &&
+        String(p.username || '').trim() !== '';
+    })
+    .map(function (p) { return { username: String(p.username).trim().toLowerCase(), nama: String(p.nama || p.username).trim() }; })
+    .sort(function (a, b) { return a.nama.localeCompare(b.nama); });
+  return { pegawai: pegawai };
+}
+
 function aksiLogin(req) {
   const username = String(req.username || '').trim().toLowerCase();
   const pin = String(req.pin || '').trim();
