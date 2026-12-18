@@ -25,12 +25,12 @@ Catatan ini untuk melanjutkan pekerjaan di sesi berikutnya.
 - Pelanggan hanya melihat **nomor antrian**, tanpa plat, dengan ikon mobil sesuai warnanya.
 - Halaman pelanggan dan papan TV dilayani Apps Script yang sudah ada, supaya tidak perlu server tambahan.
 - Pemilik minta tampilan sederhana: hierarki jelas, sedikit tulisan.
-- **Belum dikonfirmasi:**
-  - apakah desain versi ringkas sudah disetujui
-  - apakah pegawai mau mengetuk "Selesai" untuk setiap mobil
-  - apakah layar 1–7 juga diubah ke gaya ringkas
+- **Disetujui pemilik:**
+  - desain versi ringkas (layar 8–12) dipakai
+  - pegawai **wajib** mengetuk "Selesai" untuk setiap mobil
+- **Belum dikonfirmasi:** apakah layar 1–7 juga diubah ke gaya ringkas.
 
-## Rencana teknis kalau desain disetujui
+## Rencana teknis (desain sudah disetujui, siap dikerjakan)
 1. Sheet `transaksi_cuci` mendapat kolom `warna`, `waktu_mulai`, `waktu_selesai`, dan `kode_tempat`.
 2. Aksi baru di `AKSI` (Code.gs) dan di `api.ts`: `selesaiCuci`. Ubah keduanya, lalu jalankan `npm run uji:backend`.
 3. Halaman publik `doGet?p=antrian` (HtmlService) yang hanya menampilkan nomor, warna, dan status, diperbarui tiap 30 detik.
