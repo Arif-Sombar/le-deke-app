@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { panggil, pesanError } from '../lib/api';
 import { ambilFoto } from '../lib/foto';
+import { rupiah } from '../lib/harga';
 import { Halaman, Judul, KotakError, KotakFoto, TombolTeks, TombolUtama, gayaInput, gayaLabel } from '../komponen';
 import type { PropsLayar } from '../navigasi';
 
@@ -64,10 +65,11 @@ export default function Belanja({ pengaturan, pindah }: PropsLayar) {
       <div className="flex flex-col gap-1.5">
         <label htmlFor="nominal" style={gayaLabel}>Nominal (Rp)</label>
         <input
-          id="nominal" type="number" inputMode="numeric" min={1} value={nominal}
-          onChange={(e) => setNominal(e.target.value)} placeholder="50000"
+          id="nominal" type="text" inputMode="numeric" value={nominal}
+          onChange={(e) => setNominal(e.target.value.replace(/\D/g, ''))} placeholder="contoh: 50000"
           style={{ ...gayaInput, height: 52, fontSize: 20, fontWeight: 700 }}
         />
+        {Number(nominal) > 0 && <div style={{ fontSize: 12, color: 'var(--text2)' }}>{rupiah(Number(nominal))}</div>}
       </div>
 
       <div className="flex flex-col gap-1.5">

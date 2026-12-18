@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { panggil, pesanError } from '../lib/api';
 import { bacaPlat } from '../lib/bacaPlat';
 import { ambilFoto } from '../lib/foto';
@@ -17,6 +17,14 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
   const [membaca, setMembaca] = useState(false);
   const [platOtomatis, setPlatOtomatis] = useState<string | null>(null);
   const [tidakTerbaca, setTidakTerbaca] = useState(false);
+  // Nilai plat terbaru, karena pegawai bisa mengetik selagi foto masih dibaca
+  const platRef = useRef('');
+  const platOtomatisRef = useRef<string | null>(null);
+
+  function ubahPlat(v: string) {
+    platRef.current = v;
+    setPlat(v);
+  }
 
   async function foto_() {
     setError(null);
@@ -34,9 +42,11 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
     const terbaca = await bacaPlat(f);
     setMembaca(false);
     // Jangan timpa plat yang sudah diketik sendiri oleh pegawai
-    const bolehIsi = plat.trim() === '' || plat === platOtomatis;
+    const sekarang = platRef.current;
+    const bolehIsi = sekarang.trim() === '' || sekarang === platOtomatisRef.current;
     if (terbaca && bolehIsi) {
-      setPlat(terbaca);
+      ubahPlat(terbaca);
+      platOtomatisRef.current = terbaca;
       setPlatOtomatis(terbaca);
     } else if (!terbaca && bolehIsi) {
       setTidakTerbaca(true);
@@ -71,7 +81,7 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
         <label htmlFor="plat" style={gayaLabel}>2. Plat Nomor</label>
         <input
           id="plat" type="text" value={plat}
-          onChange={(e) => { setPlat(e.target.value.toUpperCase()); setTidakTerbaca(false); }}
+          onChange={(e) => { ubahPlat(e.target.value.toUpperCase()); setTidakTerbaca(false); }}
           placeholder="DH 1234 AB" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
           style={{ ...gayaInput, height: 52, fontSize: 20, fontWeight: 700, letterSpacing: 1 }}
         />
@@ -103,10 +113,13 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
         </div>
         {jenis === 'custom' && (
           <input
-            type="number" inputMode="numeric" min={1} value={hargaCustom}
-            onChange={(e) => setHargaCustom(e.target.value)} placeholder="Harga (Rp)"
+            type="text" inputMode="numeric" value={hargaCustom} aria-label="Harga khusus (Rp)"
+            onChange={(e) => setHargaCustom(e.target.value.replace(/\D/g, ''))} placeholder="Harga (Rp)"
             style={{ ...gayaInput, fontSize: 16 }}
           />
+        )}
+        {jenis === 'custom' && Number(hargaCustom) > 0 && (
+          <div style={{ fontSize: 12, color: 'var(--text2)' }}>{rupiah(Number(hargaCustom))}</div>
         )}
       </div>
 

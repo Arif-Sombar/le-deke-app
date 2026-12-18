@@ -54,28 +54,28 @@ export default function Admin({ sesi, keluar }: PropsLayar) {
 
   return (
     <Halaman lebar={960}>
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex items-center justify-between gap-3">
+        <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 12, color: 'var(--text2)' }}>Cuci Mobil Le-Deke · Owner</div>
-          <div style={{ fontSize: 20, fontWeight: 800 }}>Halo, {sesi.nama}</div>
+          <div className="truncate" style={{ fontSize: 20, fontWeight: 800 }}>Halo, {sesi.nama}</div>
         </div>
-        <div className="flex items-center gap-4">
-          <TombolTeks onClick={() => void muat(tanggal)}>{memuat ? 'Memuat...' : 'Muat ulang'}</TombolTeks>
+        <div className="flex items-center gap-4" style={{ flexShrink: 0 }}>
+          <TombolTeks disabled={memuat} onClick={() => void muat(tanggal)}>{memuat ? 'Memuat...' : 'Muat ulang'}</TombolTeks>
           <TombolTeks onClick={keluar}>Keluar</TombolTeks>
         </div>
       </div>
 
       <div className="flex items-center justify-between" style={kartu}>
-        <button type="button" onClick={() => setTanggal(geserTanggal(tanggal, -1))} style={{ fontWeight: 700, padding: '6px 14px', fontSize: 18 }}>‹</button>
-        <div className="text-center">
+        <button type="button" aria-label="Hari sebelumnya" onClick={() => setTanggal(geserTanggal(tanggal, -1))} style={{ fontWeight: 700, width: 44, height: 44, fontSize: 22 }}>‹</button>
+        <div className="text-center" style={{ minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 700 }}>{labelTanggal(tanggal)}</div>
           {tanggal !== hariIni && (
             <button type="button" onClick={() => setTanggal(hariIni)} style={{ fontSize: 12, color: 'var(--primary)', fontWeight: 600 }}>Kembali ke hari ini</button>
           )}
         </div>
         <button
-          type="button" disabled={tanggal >= hariIni} onClick={() => setTanggal(geserTanggal(tanggal, 1))}
-          style={{ fontWeight: 700, padding: '6px 14px', fontSize: 18, color: tanggal >= hariIni ? '#C9C4B6' : undefined }}
+          type="button" aria-label="Hari berikutnya" disabled={tanggal >= hariIni} onClick={() => setTanggal(geserTanggal(tanggal, 1))}
+          style={{ fontWeight: 700, width: 44, height: 44, fontSize: 22, color: tanggal >= hariIni ? '#C9C4B6' : undefined }}
         >›</button>
       </div>
 
@@ -163,7 +163,7 @@ function IsiAdmin({ d }: { d: DataAdmin }) {
                   <div className="text-right">
                     {hadir && (
                       <div style={{
-                        fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, display: 'inline-block',
+                        fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, display: 'inline-block', whiteSpace: 'nowrap',
                         color: sesuai ? 'var(--success)' : 'var(--danger)', background: sesuai ? 'var(--success-bg)' : 'var(--danger-bg)',
                       }}>
                         {sesuai ? 'Di lokasi' : 'Di luar radius'}
