@@ -852,6 +852,7 @@ function pengaturanPublik_(cfg) {
     belanjaMaks: Number(cfg.belanja_maks) || 0,
     versiMinimal: Number(cfg.versi_minimal) || 0,
     linkApk: cfg.link_apk || '',
+    bagi: { pegawai: BAGI.pegawai, owner: BAGI.owner, kas: BAGI.kas },
   };
 }
 

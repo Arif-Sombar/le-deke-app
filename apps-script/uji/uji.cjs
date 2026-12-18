@@ -159,6 +159,7 @@ cek('harga khusus di atas batas ditolak', /paling besar Rp500\.000/.test(r.error
 r = post({ action: 'catatBelanja', token: tSiti, kategori: 'Lainnya', nominal: 2000001, keterangan: 'mesin', foto: FOTO });
 cek('belanja di atas batas ditolak', /paling besar Rp2\.000\.000/.test(r.error), r);
 r = post({ action: 'status', token: tSiti });
+cek('persentase bagi hasil dikirim ke aplikasi', r.pengaturan.bagi && r.pengaturan.bagi.pegawai === 0.4 && r.pengaturan.bagi.kas === 0.2, r.pengaturan.bagi);
 cek('batas dikirim ke aplikasi', r.pengaturan.hargaCustomMaks === 500000 && r.pengaturan.belanjaMaks === 2000000, r.pengaturan);
 
 // pembulatan: bagian bulat dan jumlahnya pas

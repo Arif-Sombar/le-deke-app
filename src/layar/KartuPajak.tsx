@@ -72,7 +72,7 @@ export default function KartuPajak({ bulan, muatUlang }: { bulan: string; muatUl
               <div style={{ height: 6, borderRadius: 99, background: '#EFEBE0', overflow: 'hidden' }}>
                 <div style={{ width: `${isiBebas * 100}%`, height: '100%', background: isiBebas >= 1 ? 'var(--warning)' : 'var(--success)' }} />
               </div>
-              <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 3 }}>
+              <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 3 }}>
                 {d.kumulatif <= d.bebasOmzet
                   ? `Belum kena pajak: ${rupiah(d.bebasOmzet - d.kumulatif)} lagi sampai batas bebas ${rupiah(d.bebasOmzet)} setahun`
                   : `Sudah melewati batas bebas ${rupiah(d.bebasOmzet)} setahun`}
