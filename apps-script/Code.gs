@@ -105,14 +105,23 @@ function setup() {
   });
   ScriptApp.newTrigger('bersihkanFoto').timeBased().everyDays(1).atHour(3).inTimezone(TZ).create();
 
+  PropertiesService.getScriptProperties().setProperty('SETUP_SELESAI', new Date().toISOString());
   Logger.log('Setup selesai. Folder foto: ' + folderFoto_().getUrl());
 }
 
 // ============================================================
 // PINTU MASUK WEB APP
 // ============================================================
+// Membuka URL Web App di browser (oleh owner) menjalankan setup sekali secara otomatis,
+// jadi setup juga bisa dilakukan dari HP tanpa membuka editor Apps Script.
 function doGet() {
-  return json_({ ok: true, pesan: 'API Cuci Mobil Le-Deke aktif.' });
+  let pesan = 'API Cuci Mobil Le-Deke aktif.';
+  if (!PropertiesService.getScriptProperties().getProperty('SETUP_SELESAI')) {
+    setup();
+    pesan = 'Setup selesai: tab Sheets dan folder "Le-Deke Foto" sudah dibuat. ' +
+      'Sekarang isi tab config dan pegawai di Google Sheets.';
+  }
+  return json_({ ok: true, pesan: pesan });
 }
 
 function doPost(e) {

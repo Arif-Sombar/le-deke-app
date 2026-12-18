@@ -18,7 +18,7 @@ const cfgRows = sheets.config.data; cfgRows.find((r) => r[0] === 'lokasi_lat')[1
 // PIN tersimpan sebagai angka (nol depan hilang)
 sheets.pegawai.data.push(['siti', 'Siti', 123, 'pegawai', 'aktif']);
 
-cek('doGet', JSON.parse(G.doGet().isi).ok);
+cek('doGet', JSON.parse(G.doGet().isi).ok && /aktif/.test(JSON.parse(G.doGet().isi).pesan));
 let r = post({ action: 'login', username: 'budi', pin: '0000' });
 cek('pin salah', r.error === 'PIN salah.', r);
 r = post({ action: 'login', username: 'BUDI ', pin: '1234' });
