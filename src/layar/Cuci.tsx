@@ -108,14 +108,14 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
         <div className="grid grid-cols-2 gap-2">
           {(Object.keys(JENIS_LAYANAN) as JenisLayanan[]).map((k) => {
             const aktif = jenis === k;
-            const harga = k === 'custom' ? null : pengaturan.harga[k];
+            const harga = k === 'custom' || k === 'gratis' ? null : pengaturan.harga[k];
             return (
               <button
-                key={k} type="button" onClick={() => setJenis(k)} className="rounded-xl text-left"
+                key={k} type="button" onClick={() => setJenis(k)} className={k === 'gratis' ? 'rounded-xl text-left col-span-2' : 'rounded-xl text-left'}
                 style={{ padding: '12px 14px', border: aktif ? '2px solid var(--primary)' : '1px solid var(--border)', background: aktif ? '#EEF3FF' : '#fff' }}
               >
                 <div style={{ fontSize: 14, fontWeight: 700 }}>{JENIS_LAYANAN[k]}</div>
-                <div style={{ fontSize: 13, color: 'var(--text2)' }}>{harga ? rupiah(harga) : 'Isi sendiri'}</div>
+                <div style={{ fontSize: 13, color: 'var(--text2)' }}>{k === 'gratis' ? 'Rp0, tanpa bagi hasil' : harga ? rupiah(harga) : 'Isi sendiri'}</div>
               </button>
             );
           })}

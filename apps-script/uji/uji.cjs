@@ -53,6 +53,12 @@ r = post({ action: 'catatCuci', token: tSiti, plat: 'B 1 C', jenis: 'custom', ha
 cek('cuci 2 custom', r.nomor_antrian === 2 && r.harga === 120000, r);
 r = post({ action: 'catatCuci', token: tSiti, plat: 'B 1 C', jenis: 'custom', hargaCustom: 0, foto: FOTO });
 cek('custom 0 ditolak', !!r.error, r);
+r = post({ action: 'catatCuci', token: tSiti, plat: 'B 2 C', jenis: 'gratis', hargaCustom: 99999, foto: FOTO });
+{
+  const h = sheets.transaksi_cuci.data[0]; const row = sheets.transaksi_cuci.data[sheets.transaksi_cuci.getLastRow() - 1];
+  const v = (k) => row[h.indexOf(k)];
+  cek('cuci gratis', r.nomor_antrian === 3 && r.harga === 0 && r.jenis_layanan === 'gratis' && v('bagian_pegawai') === 0 && v('bagian_kas') === 0, { r, row });
+}
 r = post({ action: 'catatCuci', token: tSiti, plat: 'B 1 C', jenis: 'full', foto: '' });
 cek('tanpa foto ditolak', /Foto mobil/.test(r.error), r);
 r = post({ action: 'catatBelanja', token: tBudi, kategori: 'Kopi & konsumsi', nominal: 25000, keterangan: 'kopi sachet', foto: FOTO });
@@ -61,12 +67,12 @@ r = post({ action: 'catatBelanja', token: tBudi, kategori: 'Ngawur', nominal: 25
 cek('kategori salah ditolak', !!r.error, r);
 
 r = post({ action: 'dashboard', token: tBudi });
-cek('dashboard', r.transaksi.length === 2 && r.belanja.length === 1 && r.absensi.length === 2 && r.saya === 'budi', r);
+cek('dashboard', r.transaksi.length === 3 && r.belanja.length === 1 && r.absensi.length === 2 && r.saya === 'budi', r);
 cek('dashboard urut terbaru dulu', r.transaksi[0].nomor_antrian >= r.transaksi[1].nomor_antrian, r.transaksi);
 r = post({ action: 'admin', token: tBudi });
 cek('pegawai tidak bisa admin', !!r.error, r);
 r = post({ action: 'admin', token: tOwner });
-cek('admin', r.transaksi.length === 2 && r.pegawai.length === 2 && r.saldoKas === 170000 * 0.2 - 25000, r);
+cek('admin', r.transaksi.length === 3 && r.pegawai.length === 2 && r.saldoKas === 170000 * 0.2 - 25000, r);
 cek('admin foto url drive', /drive\.google\.com\/file\/d\//.test(r.transaksi[0].foto_url), r.transaksi[0]);
 const idFoto = (url) => /\/d\/([\w-]+)/.exec(url)[1];
 cek('foto tidak dibagikan ke publik', Object.values(drive).filter((f) => f.akses).every((f) => f.akses === 'PRIVATE'));
@@ -95,7 +101,7 @@ const barisTrx = () => sheets.transaksi_cuci.getLastRow();
 let r1 = post({ action: 'catatCuci', token: tSiti, idKirim: 'kirim-cuci-0001', plat: 'DH 7 X', jenis: 'luar_saja', foto: FOTO });
 const nFile = jumlahFile(); const nBaris = barisTrx();
 let r2 = post({ action: 'catatCuci', token: tSiti, idKirim: 'kirim-cuci-0001', plat: 'DH 7 X', jenis: 'luar_saja', foto: FOTO });
-cek('cuci kirim ulang tidak dobel', r1.nomor_antrian === 3 && r2.nomor_antrian === 3 && barisTrx() === nBaris && jumlahFile() === nFile, { r1, r2 });
+cek('cuci kirim ulang tidak dobel', r1.nomor_antrian === 4 && r2.nomor_antrian === 4 && barisTrx() === nBaris && jumlahFile() === nFile, { r1, r2 });
 r1 = post({ action: 'catatBelanja', token: tSiti, idKirim: 'kirim-belanja-01', kategori: 'Lainnya', nominal: 1000, keterangan: 'lap', foto: FOTO });
 const nBelanja = sheets.pengeluaran.getLastRow();
 r2 = post({ action: 'catatBelanja', token: tSiti, idKirim: 'kirim-belanja-01', kategori: 'Lainnya', nominal: 1000, keterangan: 'lap', foto: FOTO });
@@ -120,7 +126,7 @@ r = post({ action: 'catatCuci', token: tSiti, plat: 'DH 9 X', jenis: 'custom', h
 // nomor antrian tetap naik walau ada baris yang dihapus
 sheets.transaksi_cuci.data[2] = sheets.transaksi_cuci.data[2].map(() => '');
 r = post({ action: 'catatCuci', token: tSiti, plat: 'DH 10 X', jenis: 'full', foto: FOTO });
-cek('nomor antrian = terbesar + 1', r.nomor_antrian === 5, r);
+cek('nomor antrian = terbesar + 1', r.nomor_antrian === 6, r);
 
 // error tak terduga tidak dikirim apa adanya ke aplikasi
 const asli = sheets.config.getRange;

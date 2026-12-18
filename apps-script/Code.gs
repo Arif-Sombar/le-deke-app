@@ -22,7 +22,7 @@ const PESAN_ERROR_UMUM = 'Terjadi kesalahan di server. Coba lagi sebentar; kalau
 // Pembagian tetap: 40% pegawai, 40% owner, 20% kas
 const BAGI = { pegawai: 0.4, owner: 0.4, kas: 0.2 };
 
-const JENIS_LAYANAN = ['full', 'luar_saja', 'bus', 'custom'];
+const JENIS_LAYANAN = ['full', 'luar_saja', 'bus', 'custom', 'gratis'];
 
 // Kolom tiap tab. Urutan boleh diubah di Sheets: kode membaca berdasarkan nama kolom (baris 1).
 const TABEL = {
@@ -272,7 +272,9 @@ function aksiCatatCuci(req, cfg) {
   cekFoto_(req.foto, 'Foto mobil wajib diambil dulu.');
 
   let harga;
-  if (jenis === 'custom') {
+  if (jenis === 'gratis') {
+    harga = 0; // tetap dapat nomor antrian, tanpa bagi hasil
+  } else if (jenis === 'custom') {
     harga = Math.round(Number(req.hargaCustom));
     if (!isFinite(harga) || harga <= 0) throw new Gagal('Isi harga khusus dengan angka yang benar.');
     const maks = Number(cfg.harga_custom_maks) || 0;

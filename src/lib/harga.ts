@@ -3,6 +3,7 @@ export const JENIS_LAYANAN = {
   luar_saja: 'Luar Saja',
   bus: 'Bus',
   custom: 'Harga Khusus',
+  gratis: 'Gratis',
 } as const;
 
 export type JenisLayanan = keyof typeof JENIS_LAYANAN;
