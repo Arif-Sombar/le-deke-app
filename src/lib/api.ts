@@ -9,6 +9,7 @@ export type Sesi = { token: string; username: string; nama: string; peran: Peran
 export type Pengaturan = {
   harga: { full: number; luar_saja: number; bus: number };
   kategoriBelanja: string[];
+  lokasiToko: { lat: number; lng: number; radius: number; akurasiMaks: number } | null;
   hargaCustomMaks: number; // 0 = tanpa batas
   belanjaMaks: number; // 0 = tanpa batas
   versiMinimal: number;

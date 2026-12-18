@@ -70,6 +70,8 @@ dependencies {
     implementation project(':capacitor-android')
     // Pembaca tulisan (plat nomor) di HP, model ikut di dalam APK supaya jalan tanpa internet
     implementation "com.google.mlkit:text-recognition:16.0.1"
+    // Lokasi check-in + deteksi fake GPS (LokasiPlugin)
+    implementation "com.google.android.gms:play-services-location:$rootProject.ext.playServicesLocationVersion"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
