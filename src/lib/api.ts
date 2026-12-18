@@ -9,11 +9,15 @@ export type Sesi = { token: string; username: string; nama: string; peran: Peran
 export type Pengaturan = {
   harga: { full: number; luar_saja: number; bus: number };
   kategoriBelanja: string[];
+  lokasiToko: { lat: number; lng: number; radius: number; akurasiMaks: number } | null;
   hargaCustomMaks: number; // 0 = tanpa batas
   belanjaMaks: number; // 0 = tanpa batas
   versiMinimal: number;
   linkApk: string;
+  bagi?: { pegawai: number; owner: number; kas: number }; // belum ada di deployment lama
 };
+
+export const BAGI_BAWAAN = { pegawai: 0.4, owner: 0.4, kas: 0.2 };
 
 export class ApiError extends Error {
   keluar = false;

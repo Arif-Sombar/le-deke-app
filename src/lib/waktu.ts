@@ -21,3 +21,9 @@ export function labelTanggal(tanggal: string): string {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
   });
 }
+
+// Contoh: "18 Des 2026 08:01 WITA"
+export function waktuWitaLengkap(d: Date = new Date()): string {
+  const tanggal = new Date(`${tanggalWita(d)}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return `${tanggal} ${jamWita(d.toISOString())} WITA`;
+}

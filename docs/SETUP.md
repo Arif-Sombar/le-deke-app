@@ -30,7 +30,8 @@ Susunannya:
 | kunci | isi dengan |
 |---|---|
 | `lokasi_lat`, `lokasi_lng` | Koordinat toko. Di Google Maps, tekan lama di lokasi toko lalu salin angkanya, misalnya `-5.1477` dan `119.4327`. |
-| `radius_meter` | Jarak maksimal check-in dari toko. Bawaannya 150. |
+| `radius_meter` | Jarak maksimal check-in dari toko. Bawaannya 150. **Di luar jarak ini check-in ditolak**, jadi `lokasi_lat`/`lokasi_lng` wajib diisi dengan benar. |
+| `akurasi_gps_maks` | Akurasi GPS terburuk yang masih diterima saat check-in (meter). Bawaannya 100. |
 | `harga_full`, `harga_luar_saja`, `harga_bus` | Harga cuci. **Bisa diubah kapan saja tanpa update APK.** |
 | `kategori_belanja` | Daftar kategori belanja, dipisah koma. |
 | `harga_custom_maks` | Harga Khusus paling besar yang boleh diisi pegawai. Bawaannya 500000. |
@@ -116,7 +117,7 @@ Kalau nama file berakhiran `-TES.apk`, artinya secret kunci di langkah 5 belum d
 1. Kirim file APK lewat WhatsApp atau Google Drive.
 2. Buka file tersebut di HP. Android akan meminta izin "Instal aplikasi tidak dikenal" untuk WhatsApp atau Drive. Izinkan.
 3. Kalau Play Protect memberi peringatan, pilih **Tetap instal**. Peringatan ini muncul karena aplikasi tidak berasal dari Play Store.
-4. Saat check-in pertama kali, izinkan akses **Lokasi** dan **Kamera**.
+4. Saat check-in pertama kali, izinkan akses **Lokasi** (pilih **lokasi akurat/tepat**, bukan perkiraan) dan **Kamera**.
 
 ## 7. Mengirim update
 
@@ -134,6 +135,7 @@ Kalau nama file berakhiran `-TES.apk`, artinya secret kunci di langkah 5 belum d
 - **Kecepatan:** setiap simpan atau muat butuh sekitar 1–3 detik. Ini wajar untuk Apps Script.
 - **Kuota gratis Google:** sangat cukup untuk beberapa pegawai dan ratusan mobil per hari.
 - **Foto** disimpan di folder Drive **Le-Deke Foto** dan **tidak dibagikan** ke siapa pun. Menu owner di aplikasi mengambilnya lewat server setelah login sebagai owner. Foto yang lebih tua dari `umur_foto_hari` (bawaan 60 hari) dipindah ke tempat sampah Drive setiap jam 03:00 WITA (Drive mengosongkannya sendiri setelah 30 hari), tetapi barisnya di Sheets tetap ada.
+- **Check-in pegawai** (APK versi 1.1.0 ke atas): hanya bisa dilakukan dalam `radius_meter` dari titik toko, dengan GPS yang cukup akurat (`akurasi_gps_maks`), dan ditolak kalau terdeteksi aplikasi pengubah lokasi (fake GPS). Lokasi diambil ulang tepat saat tombol Check-in ditekan. Foto stok kopi diambil dengan kamera di dalam aplikasi (tidak bisa dari galeri) dan diberi cap nama, jam, dan koordinat. APK versi lama diminta update saat check-in. Deteksi fake GPS memakai tanda dari Android; HP yang di-root atau aplikasi yang dimodifikasi masih bisa mengakalinya.
 - **Pajak (menu owner):** kartu Pajak menampilkan PPh Final UMKM 0,5% per bulan (PP 55/2022 s.t.d.d. PP 20/2026, untuk wajib pajak orang pribadi): omzet kotor, omzet sejak Januari dibanding batas bebas Rp500 juta, PPh yang harus disetor, dan tenggatnya. Angka ini **hanya catatan** dan tidak mengurangi upah pegawai. Tombol **Unduh PDF** membuat rekap untuk kantor pajak; salinannya tersimpan di folder Drive `Le-Deke Foto/laporan_pajak`. Rekap ini bukan bukti setor dan sebaiknya dicocokkan dengan konsultan atau KPP.
 - **Upah per pegawai** dihitung dari jam check-in sampai pegawai menekan "Pulang". Selama belum menekan "Pulang", pegawai dianggap masih bekerja dan ikut mendapat bagian dari setiap mobil.
 - **Login:** setelah 5 kali salah PIN, akun dikunci selama 15 menit. Sesi login berlaku 12 jam.

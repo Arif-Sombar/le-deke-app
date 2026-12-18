@@ -17,6 +17,8 @@ const KUNCI_LOGIN_DETIK = 15 * 60;
 const MAKS_UKURAN_FOTO = 6 * 1024 * 1024; // panjang teks base64
 const BATAS_HAPUS_PER_JALAN = 500;
 const MAKS_FOTO_PER_MINTA = 20;
+// Check-in dengan kamera di dalam aplikasi & deteksi lokasi palsu mulai versi APK ini
+const VERSI_MINIMAL_CHECKIN = 2;
 const PESAN_ERROR_UMUM = 'Terjadi kesalahan di server. Coba lagi sebentar; kalau masih gagal, hubungi owner.';
 
 // Pembagian tetap: 40% pegawai, 40% owner, 20% kas
@@ -37,7 +39,7 @@ const RUJUKAN_PAJAK = [
 // Kolom tiap tab. Urutan boleh diubah di Sheets: kode membaca berdasarkan nama kolom (baris 1).
 const TABEL = {
   pegawai: ['username', 'nama', 'pin', 'peran', 'status'],
-  absensi: ['tanggal', 'username', 'nama', 'waktu_checkin', 'lat', 'lng', 'jarak_meter', 'status_lokasi', 'foto_stok_kopi', 'waktu_checkout', 'checkout_manual'],
+  absensi: ['tanggal', 'username', 'nama', 'waktu_checkin', 'lat', 'lng', 'jarak_meter', 'status_lokasi', 'foto_stok_kopi', 'waktu_checkout', 'checkout_manual', 'akurasi_meter'],
   transaksi_cuci: ['id', 'tanggal', 'nomor_antrian', 'plat_nomor', 'jenis_layanan', 'harga', 'bagian_pegawai', 'bagian_owner', 'bagian_kas', 'waktu_masuk', 'dicatat_oleh', 'foto_url'],
   pengeluaran: ['id', 'tanggal', 'waktu', 'kategori', 'nominal', 'keterangan', 'dicatat_oleh', 'foto_struk'],
   config: ['kunci', 'nilai', 'keterangan'],
@@ -55,7 +57,8 @@ const KOLOM_TEKS = {
 const CONFIG_AWAL = [
   ['lokasi_lat', '', 'Latitude toko (contoh -5.1477). Ambil dari Google Maps.'],
   ['lokasi_lng', '', 'Longitude toko (contoh 119.4327).'],
-  ['radius_meter', '150', 'Jarak maksimal check-in dari toko (meter).'],
+  ['radius_meter', '150', 'Jarak maksimal check-in dari toko (meter). Di luar jarak ini check-in ditolak.'],
+  ['akurasi_gps_maks', '100', 'Akurasi GPS terburuk yang masih diterima saat check-in (meter).'],
   ['harga_full', '50000', 'Harga Cuci Full.'],
   ['harga_luar_saja', '35000', 'Harga Cuci Luar Saja.'],
   ['harga_bus', '75000', 'Harga Cuci Bus.'],
@@ -159,6 +162,13 @@ function doPost(e) {
         linkApk: cfg.link_apk || '',
       });
     }
+    if (req.action === 'checkin' && Number(req.versi || 0) < VERSI_MINIMAL_CHECKIN) {
+      return json_({
+        error: 'Check-in sekarang memakai kamera aplikasi dan cek lokasi yang baru. Pasang versi terbaru aplikasi.',
+        perluUpdate: true,
+        linkApk: cfg.link_apk || '',
+      });
+    }
     const fn = AKSI[req.action];
     if (!fn) return json_({ error: 'Aksi tidak dikenal: ' + req.action });
     return json_(fn(req, cfg));
@@ -253,12 +263,22 @@ function aksiCheckin(req, cfg) {
   const sudah = absenSaya_(tanggal, sesi.username);
   if (sudah && sudah.waktu_checkin) return { ok: true };
 
-  const tokoLat = Number(cfg.lokasi_lat);
-  const tokoLng = Number(cfg.lokasi_lng);
-  const radius = Number(cfg.radius_meter || 150);
-  const adaLokasiToko = cfg.lokasi_lat !== '' && cfg.lokasi_lng !== '' && isFinite(tokoLat) && isFinite(tokoLng);
-  const jarak = adaLokasiToko ? jarakMeter_(lat, lng, tokoLat, tokoLng) : null;
-  const statusLokasi = jarak !== null && jarak <= radius ? 'sesuai' : 'di_luar_radius';
+  // Hanya pegawai yang benar-benar berada di toko yang boleh check-in
+  if (req.palsu !== false) {
+    throw new Gagal('Lokasi palsu (fake GPS) terdeteksi. Matikan aplikasi pengubah lokasi, lalu coba lagi.');
+  }
+  const toko = lokasiToko_(cfg);
+  if (!toko) throw new Gagal('Lokasi toko belum diatur owner, jadi check-in belum bisa dilakukan. Hubungi owner.');
+  const akurasi = Number(req.akurasi);
+  if (!isFinite(akurasi) || akurasi <= 0 || akurasi > toko.akurasiMaks) {
+    throw new Gagal('Sinyal GPS belum cukup akurat' + (isFinite(akurasi) && akurasi > 0 ? ' (±' + Math.round(akurasi) + ' m)' : '') +
+      '. Tunggu sebentar di tempat terbuka, lalu coba lagi.');
+  }
+  const jarak = jarakMeter_(lat, lng, toko.lat, toko.lng);
+  if (jarak > toko.radius) {
+    throw new Gagal('Anda berada sekitar ' + Math.round(jarak) + ' m dari toko. Check-in hanya bisa dalam jarak ' + toko.radius + ' m dari toko.');
+  }
+  const statusLokasi = 'sesuai';
 
   const foto = simpanFoto_(req.foto, 'absensi', tanggal + '_' + sesi.username);
 
@@ -280,9 +300,17 @@ function aksiCheckin(req, cfg) {
       foto_stok_kopi: foto,
       waktu_checkout: '',
       checkout_manual: false,
+      akurasi_meter: Math.round(akurasi),
     });
   });
   return { ok: true, statusLokasi: statusLokasi };
+}
+
+function lokasiToko_(cfg) {
+  const lat = Number(cfg.lokasi_lat);
+  const lng = Number(cfg.lokasi_lng);
+  if (String(cfg.lokasi_lat).trim() === '' || String(cfg.lokasi_lng).trim() === '' || !isFinite(lat) || !isFinite(lng)) return null;
+  return { lat: lat, lng: lng, radius: Number(cfg.radius_meter) || 150, akurasiMaks: Number(cfg.akurasi_gps_maks) || 100 };
 }
 
 function aksiPulang(req) {
@@ -834,10 +862,12 @@ function pengaturanPublik_(cfg) {
       bus: Number(cfg.harga_bus) || 0,
     },
     kategoriBelanja: daftarKategori_(cfg),
+    lokasiToko: lokasiToko_(cfg),
     hargaCustomMaks: Number(cfg.harga_custom_maks) || 0,
     belanjaMaks: Number(cfg.belanja_maks) || 0,
     versiMinimal: Number(cfg.versi_minimal) || 0,
     linkApk: cfg.link_apk || '',
+    bagi: { pegawai: BAGI.pegawai, owner: BAGI.owner, kas: BAGI.kas },
   };
 }
 

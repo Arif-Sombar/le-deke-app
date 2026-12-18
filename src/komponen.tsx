@@ -31,9 +31,12 @@ export function Judul({ teks, kanan }: { teks: string; kanan?: ReactNode }) {
   );
 }
 
-export function TombolTeks({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+export function TombolTeks({ onClick, children, disabled = false }: { onClick: () => void; children: ReactNode; disabled?: boolean }) {
   return (
-    <button type="button" onClick={onClick} style={{ fontSize: 13, fontWeight: 600, color: 'var(--text2)', padding: '8px 0' }}>
+    <button
+      type="button" onClick={onClick} disabled={disabled}
+      style={{ fontSize: 13, fontWeight: 600, color: 'var(--text2)', padding: '8px 0', minHeight: 40, whiteSpace: 'nowrap', opacity: disabled ? 0.6 : 1 }}
+    >
       {children}
     </button>
   );
@@ -71,12 +74,23 @@ export function TombolUtama({
   );
 }
 
+// Di bawah tombol simpan yang belum aktif: sebutkan apa yang masih kurang
+export function PetunjukKurang({ kurang }: { kurang: string[] }) {
+  if (kurang.length === 0) return null;
+  return (
+    <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--warning)', fontWeight: 700 }}>
+      Belum lengkap: {kurang.join(', ')}
+    </div>
+  );
+}
+
 export function KotakFoto({ foto, onClick, teks }: { foto: string | null; onClick: () => void; teks: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="w-full rounded-2xl flex flex-col items-center justify-center gap-2"
+      aria-label={foto ? 'Ganti foto' : teks}
+      className="w-full rounded-2xl flex flex-col items-center justify-center gap-2 relative overflow-hidden"
       style={{
         height: 170,
         border: foto ? 'none' : '2px dashed var(--border)',
@@ -91,6 +105,11 @@ export function KotakFoto({ foto, onClick, teks }: { foto: string | null; onClic
           </svg>
           <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)', padding: '0 16px' }}>{teks}</div>
         </>
+      )}
+      {foto && (
+        <div className="absolute" style={{ right: 10, bottom: 10, fontSize: 12, fontWeight: 700, color: '#fff', background: 'rgba(0,0,0,0.6)', padding: '4px 10px', borderRadius: 99 }}>
+          Ketuk untuk ganti foto
+        </div>
       )}
     </button>
   );

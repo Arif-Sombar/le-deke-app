@@ -52,6 +52,7 @@ export default function Dashboard({ sesi, pindah, keluar }: PropsLayar) {
       await muat();
     } catch (e) {
       setError(pesanError(e));
+      window.scrollTo(0, 0);
     } finally {
       setPulangPending(false);
     }
@@ -78,13 +79,13 @@ export default function Dashboard({ sesi, pindah, keluar }: PropsLayar) {
 
   return (
     <Halaman>
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex items-center justify-between gap-3">
+        <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 12, color: 'var(--text2)' }}>Cuci Mobil Le-Deke</div>
-          <div style={{ fontSize: 20, fontWeight: 800 }}>Halo, {sesi.nama}</div>
+          <div className="truncate" style={{ fontSize: 20, fontWeight: 800 }}>Halo, {sesi.nama}</div>
         </div>
-        <div className="flex items-center gap-4">
-          <TombolTeks onClick={() => void muat()}>{memuat ? 'Memuat...' : 'Muat ulang'}</TombolTeks>
+        <div className="flex items-center gap-4" style={{ flexShrink: 0 }}>
+          <TombolTeks disabled={memuat} onClick={() => void muat()}>{memuat ? 'Memuat...' : 'Muat ulang'}</TombolTeks>
           <TombolTeks onClick={keluar}>Keluar</TombolTeks>
         </div>
       </div>
@@ -154,7 +155,7 @@ export default function Dashboard({ sesi, pindah, keluar }: PropsLayar) {
           <button type="button" disabled={pulangPending} onClick={() => void pulang()} className="w-full rounded-xl" style={{ height: 48, border: '1px solid var(--border)', background: '#fff', fontWeight: 600, color: 'var(--text2)' }}>
             {pulangPending ? 'Menyimpan...' : 'Saya Pulang Sekarang'}
           </button>
-          <div style={{ fontSize: 11, color: 'var(--text2)', textAlign: 'center', marginTop: 6 }}>
+          <div style={{ fontSize: 12, color: 'var(--text2)', textAlign: 'center', marginTop: 6 }}>
             Tekan saat selesai bekerja. Selama belum ditekan, Anda ikut mendapat bagian dari setiap mobil.
           </div>
         </div>

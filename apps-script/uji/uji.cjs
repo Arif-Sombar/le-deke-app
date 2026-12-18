@@ -3,7 +3,8 @@ const path = require('path');
 const { buatBackend } = require('./simulasi.cjs');
 const { G, sheets, drive, post: kirim } = buatBackend(path.join(__dirname, '..', 'Code.gs'));
 console.error = () => {}; // pesan error yang memang diharapkan tidak perlu dicetak
-const post = (body) => kirim({ versi: 1, ...body });
+const post = (body) => kirim({ versi: 2, ...body });
+const LOK = { akurasi: 12, palsu: false };
 const FOTO = 'data:image/jpeg;base64,' + Buffer.from('jpegdata').toString('base64');
 let gagal = 0;
 const cek = (nama, kond, info) => { if (!kond) { gagal++; console.log('GAGAL:', nama, JSON.stringify(info)); } else console.log('ok  ', nama); };
@@ -11,7 +12,7 @@ const cek = (nama, kond, info) => { if (!kond) { gagal++; console.log('GAGAL:', 
 G.setup();
 G.setup(); // aman dijalankan ulang
 cek('tab dibuat', ['pegawai', 'absensi', 'transaksi_cuci', 'pengeluaran', 'config'].every((n) => sheets[n]));
-cek('config tidak dobel', sheets.config.getLastRow() === 18, sheets.config.getLastRow());
+cek('config tidak dobel', sheets.config.getLastRow() === 19, sheets.config.getLastRow());
 cek('contoh pegawai 2', sheets.pegawai.getLastRow() === 3);
 // set lokasi toko
 const cfgRows = sheets.config.data; cfgRows.find((r) => r[0] === 'lokasi_lat')[1] = '-5.1477'; cfgRows.find((r) => r[0] === 'lokasi_lng')[1] = '119.4327';
@@ -45,11 +46,32 @@ cek('status belum checkin', r.sudahCheckin === false && r.pengaturan.harga.full 
 
 r = post({ action: 'catatCuci', token: tBudi, plat: 'DD 1 A', jenis: 'full', foto: FOTO });
 cek('cuci sebelum checkin ditolak', /belum check-in/.test(r.error), r);
-r = post({ action: 'checkin', token: tBudi, lat: -5.1478, lng: 119.4328, foto: FOTO });
+// syarat check-in: hanya di lokasi toko, GPS asli dan akurat, APK baru
+const jumlahFileAwal = Object.keys(drive).length;
+r = post({ action: 'checkin', token: tSiti, lat: -5.2, lng: 119.5, foto: FOTO, ...LOK });
+cek('checkin luar radius ditolak', /sekitar \d+ m dari toko.*150 m/.test(r.error), r);
+r = post({ action: 'checkin', token: tSiti, lat: -5.1478, lng: 119.4328, foto: FOTO, akurasi: 12, palsu: true });
+cek('checkin fake GPS ditolak', /palsu/.test(r.error), r);
+r = post({ action: 'checkin', token: tSiti, lat: -5.1478, lng: 119.4328, foto: FOTO, akurasi: 12 });
+cek('checkin tanpa info fake GPS ditolak', /palsu/.test(r.error), r);
+r = post({ action: 'checkin', token: tSiti, lat: -5.1478, lng: 119.4328, foto: FOTO, akurasi: 350, palsu: false });
+cek('checkin GPS kurang akurat ditolak', /belum cukup akurat \(±350 m\)/.test(r.error), r);
+r = post({ action: 'checkin', token: tSiti, lat: -5.1478, lng: 119.4328, foto: FOTO, ...LOK, versi: 1 });
+cek('checkin dari APK lama diminta update', r.perluUpdate === true, r);
+cfgRows.find((x) => x[0] === 'lokasi_lat')[1] = '';
+r = post({ action: 'checkin', token: tSiti, lat: -5.1478, lng: 119.4328, foto: FOTO, ...LOK });
+cek('checkin ditolak kalau lokasi toko belum diatur', /belum diatur owner/.test(r.error), r);
+cfgRows.find((x) => x[0] === 'lokasi_lat')[1] = '-5.1477';
+cek('checkin yang ditolak tidak menyimpan foto/baris', Object.keys(drive).length === jumlahFileAwal && sheets.absensi.getLastRow() === 1, sheets.absensi.getLastRow());
+r = post({ action: 'status', token: tSiti });
+cek('lokasi toko dikirim ke aplikasi', r.pengaturan.lokasiToko.radius === 150 && r.pengaturan.lokasiToko.akurasiMaks === 100 && r.pengaturan.lokasiToko.lat === -5.1477, r.pengaturan.lokasiToko);
+
+r = post({ action: 'checkin', token: tBudi, lat: -5.1478, lng: 119.4328, foto: FOTO, ...LOK });
 cek('checkin budi sesuai', r.ok && r.statusLokasi === 'sesuai', r);
-r = post({ action: 'checkin', token: tSiti, lat: -5.2, lng: 119.5, foto: FOTO });
-cek('checkin siti luar radius', r.statusLokasi === 'di_luar_radius', r);
-r = post({ action: 'checkin', token: tBudi, lat: -5.1478, lng: 119.4328, foto: FOTO });
+{ const h = sheets.absensi.data[0]; cek('akurasi tercatat', sheets.absensi.data[1][h.indexOf('akurasi_meter')] === 12, sheets.absensi.data[1]); }
+r = post({ action: 'checkin', token: tSiti, lat: -5.1470, lng: 119.4320, foto: FOTO, ...LOK });
+cek('checkin siti sesuai', r.ok && r.statusLokasi === 'sesuai', r);
+r = post({ action: 'checkin', token: tBudi, lat: -5.1478, lng: 119.4328, foto: FOTO, ...LOK });
 cek('checkin dobel tidak menambah baris', sheets.absensi.getLastRow() === 3, sheets.absensi.getLastRow());
 r = post({ action: 'checkin', token: tOwner, lat: 1, lng: 1, foto: FOTO });
 cek('owner tidak bisa checkin', /bukan untuk/.test(r.error), r);
@@ -144,6 +166,7 @@ cek('harga khusus di atas batas ditolak', /paling besar Rp500\.000/.test(r.error
 r = post({ action: 'catatBelanja', token: tSiti, kategori: 'Lainnya', nominal: 2000001, keterangan: 'mesin', foto: FOTO });
 cek('belanja di atas batas ditolak', /paling besar Rp2\.000\.000/.test(r.error), r);
 r = post({ action: 'status', token: tSiti });
+cek('persentase bagi hasil dikirim ke aplikasi', r.pengaturan.bagi && r.pengaturan.bagi.pegawai === 0.4 && r.pengaturan.bagi.kas === 0.2, r.pengaturan.bagi);
 cek('batas dikirim ke aplikasi', r.pengaturan.hargaCustomMaks === 500000 && r.pengaturan.belanjaMaks === 2000000, r.pengaturan);
 
 // pembulatan: bagian bulat dan jumlahnya pas
@@ -167,7 +190,7 @@ sheets.config.getRange = asli;
 cek('error internal disamarkan', /Terjadi kesalahan di server/.test(r.error) && !/rahasia/.test(r.error), r);
 
 // versi minimal
-cfgRows.find((r) => r[0] === 'versi_minimal')[1] = '2';
+cfgRows.find((r) => r[0] === 'versi_minimal')[1] = '3';
 cfgRows.find((r) => r[0] === 'link_apk')[1] = 'https://drive/x';
 r = post({ action: 'status', token: tBudi });
 cek('paksa update', r.perluUpdate && r.linkApk === 'https://drive/x', r);
