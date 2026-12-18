@@ -45,7 +45,7 @@ export function TombolTeks({ onClick, children, disabled = false }: { onClick: (
 export function KotakError({ pesan }: { pesan: string | null | undefined }) {
   if (!pesan) return null;
   return (
-    <div style={{ fontSize: 12, color: 'var(--danger)', background: 'var(--danger-bg)', padding: '8px 12px', borderRadius: 8 }}>
+    <div role="alert" style={{ fontSize: 13, color: 'var(--danger)', background: 'var(--danger-bg)', padding: '10px 14px', borderRadius: 12 }}>
       {pesan}
     </div>
   );
@@ -60,13 +60,15 @@ export function TombolUtama({
       type="button"
       disabled={!aktif}
       onClick={onClick}
-      className="w-full rounded-xl"
+      className="w-full"
       style={{
-        height: 52,
+        height: 56,
+        borderRadius: 16,
+        flexShrink: 0,
         background: pending ? '#9CA3AF' : siap ? 'var(--primary)' : '#D8D3C7',
-        color: siap || pending ? '#fff' : '#8A8371',
+        color: siap || pending ? '#fff' : '#6F6856',
         fontWeight: 700,
-        fontSize: 15,
+        fontSize: 16,
       }}
     >
       {pending ? teksPending : children}
@@ -78,7 +80,7 @@ export function TombolUtama({
 export function PetunjukKurang({ kurang }: { kurang: string[] }) {
   if (kurang.length === 0) return null;
   return (
-    <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--warning)', fontWeight: 700 }}>
+    <div style={{ textAlign: 'center', fontSize: 13, color: 'var(--warning)', fontWeight: 700 }}>
       Belum lengkap: {kurang.join(', ')}
     </div>
   );
@@ -148,4 +150,131 @@ export function FotoBesar({ src, error, onTutup }: { src: string | null; error: 
       <div style={{ color: '#fff', opacity: 0.7, fontSize: 12 }}>Ketuk untuk menutup</div>
     </div>
   );
+}
+
+// ============================================================
+// Gaya ringkas (mockup layar 1–12): satu fokus per layar, ukuran huruf 13 / 16 / 24,
+// ditambah satu angka utama per layar.
+// ============================================================
+export const gayaInputBesar: CSSProperties = {
+  height: 56,
+  border: '1px solid var(--border)',
+  padding: '0 16px',
+  fontSize: 16,
+  background: '#fff',
+  borderRadius: 16,
+  width: '100%',
+};
+
+/** Kepala layar: baris kecil di atas judul, tombol kembali opsional, dan aksi di kanan. */
+export function KepalaLayar({ kecil, judul, kanan, kembali }: { kecil?: ReactNode; judul: string; kanan?: ReactNode; kembali?: () => void }) {
+  return (
+    <div className="flex items-center gap-1" style={{ minHeight: 48 }}>
+      {kembali && (
+        <button type="button" onClick={kembali} aria-label="Kembali" className="flex items-center justify-center" style={{ width: 44, height: 44, marginLeft: -12, flexShrink: 0 }}>
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--text)" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
+        </button>
+      )}
+      <div className="flex-grow" style={{ minWidth: 0 }}>
+        {kecil && <div className="truncate" style={{ fontSize: 13, color: 'var(--text2)' }}>{kecil}</div>}
+        <h1 className="truncate" style={{ margin: 0, fontSize: 24, fontWeight: 800, letterSpacing: '-0.01em' }}>{judul}</h1>
+      </div>
+      {kanan && <div className="flex items-center gap-3" style={{ flexShrink: 0 }}>{kanan}</div>}
+    </div>
+  );
+}
+
+/** Tombol besar 56 px. jenis: utama (biru), sukses (hijau), kedua (putih). */
+export function TombolBesar({ jenis = 'utama', onClick, children, disabled = false }: {
+  jenis?: 'utama' | 'sukses' | 'kedua'; onClick: () => void; children: ReactNode; disabled?: boolean;
+}) {
+  const warna = jenis === 'utama' ? { background: 'var(--primary)', color: '#fff', border: 'none' }
+    : jenis === 'sukses' ? { background: 'var(--success)', color: '#fff', border: 'none' }
+    : { background: '#fff', color: 'var(--text)', border: '1px solid var(--border)' };
+  return (
+    <button
+      type="button" onClick={onClick} disabled={disabled} className="w-full flex items-center justify-center gap-2"
+      style={{ ...warna, height: 56, borderRadius: 16, fontSize: 16, fontWeight: 700, opacity: disabled ? 0.6 : 1 }}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Judul langkah bernomor: ① Plat, ② Jenis cuci, ... */
+export function JudulLangkah({ no, teks, kanan }: { no: number; teks: string; kanan?: ReactNode }) {
+  return (
+    <div className="flex items-center gap-2" style={{ fontSize: 16, fontWeight: 700 }}>
+      <span className="flex items-center justify-center" style={{ width: 24, height: 24, borderRadius: 99, background: 'var(--text)', color: '#fff', fontSize: 13, flexShrink: 0 }}>{no}</span>
+      {teks}
+      {kanan && <span style={{ marginLeft: 'auto' }}>{kanan}</span>}
+    </div>
+  );
+}
+
+/** Pilihan bulat kecil (kategori, nominal cepat). */
+export function Chip({ aktif, onClick, children }: { aktif: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button" onClick={onClick} aria-pressed={aktif}
+      style={{
+        minHeight: 44, padding: '0 16px', borderRadius: 99, fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
+        border: aktif ? '2px solid var(--primary)' : '1px solid var(--border)', background: aktif ? '#EEF3FF' : '#fff',
+        color: aktif ? 'var(--primary)' : 'var(--text)',
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+export const IkonKamera = ({ ukuran = 24, warna = '#fff' }: { ukuran?: number; warna?: string }) => (
+  <svg aria-hidden="true" width={ukuran} height={ukuran} viewBox="0 0 24 24" fill="none" stroke={warna} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2Z" />
+    <circle cx="12" cy="13" r="4" />
+  </svg>
+);
+
+/** Area foto besar bergaris putus-putus. Mengisi sisa layar kalau `isi` aktif. */
+export function AreaFoto({ foto, onClick, judul, sub, isi = true, tinggi = 200 }: {
+  foto: string | null; onClick: () => void; judul: string; sub: string; isi?: boolean; tinggi?: number;
+}) {
+  return (
+    <button
+      type="button" onClick={onClick} aria-label={foto ? 'Foto ulang' : judul}
+      className={`w-full flex flex-col items-center justify-center gap-2 relative overflow-hidden${isi ? ' flex-grow' : ''}`}
+      style={{
+        minHeight: tinggi, borderRadius: 24,
+        border: foto ? 'none' : '2px dashed #B9C8F2',
+        background: foto ? `center / cover no-repeat url(${foto})` : '#F3F6FE',
+      }}
+    >
+      {!foto && (
+        <>
+          <span className="flex items-center justify-center" style={{ width: 64, height: 64, borderRadius: 99, background: 'var(--primary)', marginBottom: 6 }}>
+            <IkonKamera ukuran={28} />
+          </span>
+          <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--primary)' }}>{judul}</span>
+          <span style={{ fontSize: 13, color: 'var(--text2)' }}>{sub}</span>
+        </>
+      )}
+      {foto && (
+        <span className="absolute flex items-center justify-center" style={{ top: 12, right: 12, width: 44, height: 44, borderRadius: 99, background: 'rgba(0,0,0,0.45)' }}>
+          <IkonKamera ukuran={20} />
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** Label status kecil berwarna: sukses / peringatan / bahaya. */
+export function LabelStatus({ jenis, children, onClick }: { jenis: 'success' | 'warning' | 'danger'; children: ReactNode; onClick?: () => void }) {
+  const isi = (
+    <>
+      <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: `var(--${jenis})`, flexShrink: 0 }} />
+      {children}
+    </>
+  );
+  const gaya: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 36, padding: '0 14px', borderRadius: 99, fontSize: 13, fontWeight: 700, color: `var(--${jenis})`, background: `var(--${jenis}-bg)` };
+  return onClick ? <button type="button" onClick={onClick} style={gaya}>{isi}</button> : <span style={gaya}>{isi}</span>;
 }

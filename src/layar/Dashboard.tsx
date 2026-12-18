@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { panggil, pesanError } from '../lib/api';
 import { hitungUpahPerPegawai, type AbsenRow } from '../lib/upah';
-import { jamWita } from '../lib/waktu';
+import { jamWita, tanggalWita } from '../lib/waktu';
 import { labelJenis, rupiah } from '../lib/harga';
-import { Halaman, KotakError, Memuat, TombolTeks } from '../komponen';
+import { Halaman, KepalaLayar, KotakError, Memuat, TombolBesar, TombolTeks } from '../komponen';
 import type { PropsLayar } from '../navigasi';
 
 type DataDashboard = {
@@ -14,7 +14,10 @@ type DataDashboard = {
   belanja: { id: string; kategori: string; nominal: number; keterangan: string }[];
 };
 
-const kartuBaris = { background: '#fff', border: '1px solid var(--border)', padding: '10px 14px' } as const;
+// Contoh: "Jumat, 18 Des"
+function hariSingkat(tanggal: string): string {
+  return new Date(`${tanggal}T00:00:00Z`).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
 
 export default function Dashboard({ sesi, pindah, keluar }: PropsLayar) {
   const [data, setData] = useState<DataDashboard | null>(null);
@@ -77,89 +80,57 @@ export default function Dashboard({ sesi, pindah, keluar }: PropsLayar) {
   const upahSaya = hitungUpahPerPegawai(data.transaksi, data.absensi).get(data.saya) ?? 0;
   const sudahPulang = Boolean(saya.waktu_checkout);
 
+  const mobil = data.transaksi.length;
+
   return (
     <Halaman>
-      <div className="flex items-center justify-between gap-3">
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Cuci Mobil Le-Deke</div>
-          <div className="truncate" style={{ fontSize: 20, fontWeight: 800 }}>Halo, {sesi.nama}</div>
-        </div>
-        <div className="flex items-center gap-4" style={{ flexShrink: 0 }}>
+      <KepalaLayar
+        kecil={`${hariSingkat(data.tanggal || tanggalWita())} · masuk ${jamWita(saya.waktu_checkin)}${sudahPulang ? ` · pulang ${jamWita(saya.waktu_checkout)}` : ''}`}
+        judul={`Halo, ${sesi.nama}`}
+        kanan={<>
           <TombolTeks disabled={memuat} onClick={() => void muat()}>{memuat ? 'Memuat...' : 'Muat ulang'}</TombolTeks>
           <TombolTeks onClick={keluar}>Keluar</TombolTeks>
-        </div>
-      </div>
+        </>}
+      />
 
       <KotakError pesan={error} />
 
-      <div className="rounded-2xl" style={{ background: 'var(--primary)', color: '#fff', padding: 18 }}>
-        <div style={{ fontSize: 12, opacity: 0.85 }}>Perkiraan upah hari ini</div>
-        <div style={{ fontSize: 32, fontWeight: 800 }}>{rupiah(upahSaya)}</div>
-        <div style={{ fontSize: 12, opacity: 0.85, marginTop: 4 }}>
-          {data.transaksi.length} mobil hari ini · masuk {jamWita(saya.waktu_checkin)}
-          {sudahPulang ? ` · pulang ${jamWita(saya.waktu_checkout)}` : ''}
-        </div>
+      <div style={{ background: 'var(--primary)', color: '#fff', borderRadius: 24, padding: '20px 22px' }}>
+        <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.85 }}>Upah hari ini</div>
+        <div style={{ fontSize: 44, fontWeight: 800, lineHeight: 1.1, letterSpacing: '-0.02em' }}>{rupiah(upahSaya)}</div>
+        <div style={{ fontSize: 13, opacity: 0.85, marginTop: 2 }}>{mobil} mobil · perkiraan</div>
       </div>
 
-      {!sudahPulang && (
-        <button type="button" onClick={() => pindah({ nama: 'cuci' })} className="rounded-xl" style={{ height: 56, background: 'var(--success)', color: '#fff', fontWeight: 800, fontSize: 16 }}>
-          + Catat Mobil
-        </button>
+      {mobil > 0 && (
+        <div style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 20, padding: '14px 16px' }}>
+          <div className="flex items-center justify-between" style={{ marginBottom: 6 }}>
+            <span style={{ fontSize: 16, fontWeight: 700 }}>Mobil hari ini</span>
+            <span style={{ fontSize: 13, color: 'var(--text2)' }}>{mobil} mobil</span>
+          </div>
+          {data.transaksi.slice(0, 5).map((t) => (
+            <div key={t.id} className="flex items-center gap-3" style={{ padding: '8px 0', borderTop: '1px solid var(--border)' }}>
+              <span style={{ fontSize: 24, fontWeight: 800, minWidth: 40 }}>{String(t.nomor_antrian).padStart(2, '0')}</span>
+              <span className="flex-grow" style={{ minWidth: 0 }}>
+                <span className="block truncate" style={{ fontSize: 16, fontWeight: 700, letterSpacing: 1 }}>{t.plat_nomor}</span>
+                <span className="block" style={{ fontSize: 13, color: 'var(--text2)' }}>{labelJenis(t.jenis_layanan)} · {jamWita(t.waktu_masuk)}</span>
+              </span>
+            </div>
+          ))}
+          {mobil > 5 && <div style={{ fontSize: 13, color: 'var(--text2)', paddingTop: 6 }}>+{mobil - 5} mobil sebelumnya</div>}
+        </div>
       )}
 
-      <button type="button" onClick={() => pindah({ nama: 'belanja' })} className="rounded-xl" style={{ height: 48, background: '#fff', border: '1.5px solid var(--primary)', color: 'var(--primary)', fontWeight: 700, fontSize: 15 }}>
-        + Catat Belanja
-      </button>
-
-      <div>
-        <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Mobil hari ini</div>
-        {data.transaksi.length === 0 ? (
-          <div style={{ fontSize: 13, color: 'var(--text2)', padding: '12px 0' }}>Belum ada mobil dicatat.</div>
+      <div className="flex flex-col gap-3" style={{ marginTop: 'auto', paddingTop: 8 }}>
+        {!sudahPulang && <TombolBesar jenis="sukses" onClick={() => pindah({ nama: 'cuci' })}>+ Catat mobil</TombolBesar>}
+        <TombolBesar jenis="kedua" onClick={() => pindah({ nama: 'belanja' })}>+ Catat belanja</TombolBesar>
+        {!sudahPulang ? (
+          <button type="button" disabled={pulangPending} onClick={() => void pulang()} style={{ minHeight: 44, fontSize: 13, fontWeight: 700, color: 'var(--text2)' }}>
+            {pulangPending ? 'Menyimpan...' : 'Saya pulang'}
+          </button>
         ) : (
-          <div className="flex flex-col gap-2">
-            {data.transaksi.map((t) => (
-              <div key={t.id} className="rounded-xl flex items-center gap-3" style={kartuBaris}>
-                <div className="flex items-center justify-center rounded-lg" style={{ width: 40, height: 40, background: '#EEF3FF', color: 'var(--primary)', fontWeight: 800 }}>
-                  {t.nomor_antrian}
-                </div>
-                <div className="flex-grow">
-                  <div style={{ fontSize: 14, fontWeight: 700 }}>{t.plat_nomor}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text2)' }}>{labelJenis(t.jenis_layanan)} · {jamWita(t.waktu_masuk)}</div>
-                </div>
-                <div style={{ fontSize: 13, fontWeight: 700 }}>{rupiah(t.harga)}</div>
-              </div>
-            ))}
-          </div>
+          <div style={{ textAlign: 'center', fontSize: 13, color: 'var(--text2)', padding: '12px 0' }}>Anda sudah tercatat pulang hari ini.</div>
         )}
       </div>
-
-      {data.belanja.length > 0 && (
-        <div>
-          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Belanja hari ini (dari kas)</div>
-          <div className="flex flex-col gap-2">
-            {data.belanja.map((b) => (
-              <div key={b.id} className="rounded-xl flex items-center gap-3" style={kartuBaris}>
-                <div className="flex-grow">
-                  <div style={{ fontSize: 14, fontWeight: 700 }}>{b.keterangan}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text2)' }}>{b.kategori}</div>
-                </div>
-                <div style={{ fontSize: 13, fontWeight: 700 }}>{rupiah(b.nominal)}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {!sudahPulang && (
-        <div>
-          <button type="button" disabled={pulangPending} onClick={() => void pulang()} className="w-full rounded-xl" style={{ height: 48, border: '1px solid var(--border)', background: '#fff', fontWeight: 600, color: 'var(--text2)' }}>
-            {pulangPending ? 'Menyimpan...' : 'Saya Pulang Sekarang'}
-          </button>
-          <div style={{ fontSize: 12, color: 'var(--text2)', textAlign: 'center', marginTop: 6 }}>
-            Tekan saat selesai bekerja. Selama belum ditekan, Anda ikut mendapat bagian dari setiap mobil.
-          </div>
-        </div>
-      )}
     </Halaman>
   );
 }

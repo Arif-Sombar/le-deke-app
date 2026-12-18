@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { panggil, pesanError } from '../lib/api';
 import { ambilFoto } from '../lib/foto';
 import { rupiah } from '../lib/harga';
-import { Halaman, Judul, KotakError, KotakFoto, PetunjukKurang, TombolTeks, TombolUtama, gayaInput, gayaLabel } from '../komponen';
+import { AreaFoto, Chip, Halaman, JudulLangkah, KepalaLayar, KotakError, PetunjukKurang, TombolUtama, gayaInputBesar } from '../komponen';
 import type { PropsLayar } from '../navigasi';
 
 // Belanja sebesar ini atau lebih dikonfirmasi dulu (mencegah salah ketik nol)
 const KONFIRMASI_BELANJA = 500000;
+// Tombol nominal cepat
+const NOMINAL_CEPAT = [10000, 20000, 50000, 100000];
 
 export default function Belanja({ pengaturan, pindah }: PropsLayar) {
   // Satu ID per form: kalau tombol Simpan ditekan lagi setelah koneksi putus, server tidak mencatat dua kali
@@ -54,59 +56,57 @@ export default function Belanja({ pengaturan, pindah }: PropsLayar) {
 
   return (
     <Halaman>
-      <Judul teks="Catat Belanja" kanan={<TombolTeks onClick={() => pindah({ nama: 'dashboard' })}>Batal</TombolTeks>} />
+      <KepalaLayar
+        kembali={() => pindah({ nama: 'dashboard' })} judul="Belanja"
+        kanan={<span style={{ fontSize: 13, fontWeight: 700, color: 'var(--warning)', background: 'var(--warning-bg)', padding: '6px 12px', borderRadius: 99 }}>dari kas</span>}
+      />
 
-      <div style={{ fontSize: 12, color: 'var(--text2)', background: 'var(--warning-bg)', padding: '8px 12px', borderRadius: 8 }}>
-        Uang belanja diambil dari kas.
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <div style={gayaLabel}>Kategori</div>
+      <div className="flex flex-col gap-2">
+        <JudulLangkah no={1} teks="Untuk apa" />
         <div className="flex flex-wrap gap-2">
-          {pengaturan.kategoriBelanja.map((k) => {
-            const aktif = kategori === k;
-            return (
-              <button
-                key={k} type="button" onClick={() => setKategori(k)} className="rounded-full"
-                style={{ padding: '8px 14px', fontSize: 13, fontWeight: 600, border: aktif ? '2px solid var(--primary)' : '1px solid var(--border)', background: aktif ? '#EEF3FF' : '#fff' }}
-              >
-                {k}
-              </button>
-            );
-          })}
+          {pengaturan.kategoriBelanja.map((k) => (
+            <Chip key={k} aktif={kategori === k} onClick={() => setKategori(k)}>{k}</Chip>
+          ))}
         </div>
+        <input
+          id="keterangan" type="text" value={keterangan} aria-label="Keterangan (apa yang dibeli)"
+          onChange={(e) => setKeterangan(e.target.value)} placeholder="Apa yang dibeli? mis. kopi sachet 2 renceng"
+          style={gayaInputBesar}
+        />
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="nominal" style={gayaLabel}>Nominal (Rp)</label>
-        <input
-          id="nominal" type="text" inputMode="numeric" value={nominal}
-          onChange={(e) => setNominal(e.target.value.replace(/\D/g, ''))} placeholder="contoh: 50000"
-          style={{ ...gayaInput, height: 52, fontSize: 20, fontWeight: 700 }}
-        />
-        {angka > 0 && (
-          <div style={{ fontSize: 12, fontWeight: 600, color: lewatBatas ? 'var(--danger)' : 'var(--text2)' }}>
-            {lewatBatas ? `Paling besar ${rupiah(pengaturan.belanjaMaks)}. Kalau memang lebih, minta owner mencatatnya.` : rupiah(angka)}
+      <div className="flex flex-col gap-2">
+        <JudulLangkah no={2} teks="Berapa" />
+        <div className="flex items-center" style={{ ...gayaInputBesar, height: 64, gap: 8 }}>
+          <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text2)' }}>Rp</span>
+          <input
+            id="nominal" type="text" inputMode="numeric" aria-label="Nominal (Rp)"
+            value={angka > 0 ? angka.toLocaleString('id-ID') : ''}
+            onChange={(e) => setNominal(e.target.value.replace(/\D/g, '').replace(/^0+/, ''))} placeholder="0"
+            style={{ flexGrow: 1, minWidth: 0, height: '100%', border: 'none', outline: 'none', background: 'transparent', fontSize: 24, fontWeight: 800 }}
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {NOMINAL_CEPAT.map((n) => (
+            <Chip key={n} aktif={angka === n} onClick={() => setNominal(String(n))}>{n / 1000}rb</Chip>
+          ))}
+        </div>
+        {lewatBatas && (
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--danger)' }}>
+            Paling besar {rupiah(pengaturan.belanjaMaks)}. Kalau memang lebih, minta owner mencatatnya.
           </div>
         )}
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="keterangan" style={gayaLabel}>Keterangan (apa yang dibeli)</label>
-        <input
-          id="keterangan" type="text" value={keterangan}
-          onChange={(e) => setKeterangan(e.target.value)} placeholder="contoh: kopi sachet 2 renceng"
-          style={gayaInput}
-        />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <div style={gayaLabel}>Foto struk / barang (wajib)</div>
-        <KotakFoto foto={foto} onClick={() => void foto_()} teks="Foto struk. Kalau tidak ada struk, foto barangnya" />
+      <div className="flex flex-col gap-2 flex-grow">
+        <JudulLangkah no={3} teks="Foto struk" />
+        <AreaFoto foto={foto} onClick={() => void foto_()} judul="Ketuk untuk memotret" sub="Tidak ada struk? Foto barangnya" tinggi={160} />
       </div>
 
       <KotakError pesan={error} />
-      <TombolUtama siap={siap} pending={pending} onClick={() => void simpan()}>Simpan Belanja</TombolUtama>
+      <TombolUtama siap={siap} pending={pending} onClick={() => void simpan()}>
+        {angka > 0 ? `Simpan · ${rupiah(angka)}` : 'Simpan'}
+      </TombolUtama>
       <PetunjukKurang kurang={siap || pending ? [] : kurang} />
     </Halaman>
   );

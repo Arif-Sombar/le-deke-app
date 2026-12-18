@@ -3,7 +3,7 @@ import { panggil, pesanError } from '../lib/api';
 import { bacaPlat } from '../lib/bacaPlat';
 import { ambilFoto } from '../lib/foto';
 import { JENIS_LAYANAN, rupiah, type JenisLayanan } from '../lib/harga';
-import { Halaman, Judul, KotakError, KotakFoto, PetunjukKurang, TombolTeks, TombolUtama, gayaInput, gayaLabel } from '../komponen';
+import { AreaFoto, Halaman, JudulLangkah, KepalaLayar, KotakError, LabelStatus, PetunjukKurang, TombolUtama, gayaInputBesar } from '../komponen';
 import type { HasilCuci, PropsLayar } from '../navigasi';
 
 export default function Cuci({ pengaturan, pindah }: PropsLayar) {
@@ -83,44 +83,62 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
     jenis === 'custom' && !(hargaKhusus > 0) && 'harga khusus',
   ].filter(Boolean) as string[];
 
+  const kembali = () => pindah({ nama: 'dashboard' });
+  const hargaTampil = jenis === '' ? null
+    : jenis === 'custom' ? (hargaKhusus > 0 ? hargaKhusus : null)
+    : jenis === 'gratis' ? 0 : pengaturan.harga[jenis];
+
+  // Langkah pertama: foto dulu, plat dibaca otomatis dari foto
+  if (!foto) {
+    return (
+      <Halaman>
+        <KepalaLayar kembali={kembali} judul="Mobil masuk" />
+        <AreaFoto foto={null} onClick={() => void foto_()} judul="Foto mobil" sub="Plat harus kelihatan" />
+        <div style={{ fontSize: 13, color: 'var(--text2)', textAlign: 'center' }}>Plat terisi otomatis dari foto</div>
+        <KotakError pesan={error} />
+        <TombolUtama siap pending={false} onClick={() => void foto_()}>Buka kamera</TombolUtama>
+      </Halaman>
+    );
+  }
+
   return (
     <Halaman>
-      <Judul teks="Catat Mobil" kanan={<TombolTeks onClick={() => pindah({ nama: 'dashboard' })}>Batal</TombolTeks>} />
+      <KepalaLayar kembali={kembali} judul="Mobil masuk" />
+      <AreaFoto foto={foto} onClick={() => void foto_()} judul="Foto mobil" sub="Plat harus kelihatan" isi={false} tinggi={150} />
 
-      <div className="flex flex-col gap-1.5">
-        <div style={gayaLabel}>1. Foto Mobil (wajib) — usahakan plat terlihat jelas</div>
-        <KotakFoto foto={foto} onClick={() => void foto_()} teks="Ketuk untuk foto mobil" />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="plat" style={gayaLabel}>2. Plat Nomor</label>
+      <div className="flex flex-col gap-2">
+        <JudulLangkah no={1} teks="Plat" kanan={
+          membaca ? <LabelStatus jenis="warning">Membaca...</LabelStatus>
+            : platOtomatis !== null && plat === platOtomatis ? <LabelStatus jenis="success">Otomatis</LabelStatus>
+            : null
+        } />
         <input
-          id="plat" type="text" value={plat}
+          id="plat" type="text" value={plat} aria-label="Plat nomor"
           onChange={(e) => { setPlat(e.target.value.toUpperCase()); setTidakTerbaca(false); }}
           placeholder="DH 1234 AB" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
-          style={{ ...gayaInput, height: 52, fontSize: 20, fontWeight: 700, letterSpacing: 1 }}
+          style={{ ...gayaInputBesar, height: 64, fontSize: 24, fontWeight: 800, letterSpacing: 2, textAlign: 'center' }}
         />
-        {membaca && <div style={{ fontSize: 12, color: 'var(--text2)' }}>Membaca plat dari foto...</div>}
         {!membaca && platOtomatis !== null && plat === platOtomatis && (
-          <div style={{ fontSize: 12, color: 'var(--success)' }}>Terbaca otomatis dari foto. Periksa lagi, ketuk untuk membetulkan.</div>
+          <div style={{ fontSize: 13, color: 'var(--text2)' }}>Periksa lagi. Ketuk untuk membetulkan.</div>
         )}
         {!membaca && tidakTerbaca && (
-          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Plat tidak terbaca dari foto. Silakan ketik manual.</div>
+          <div style={{ fontSize: 13, color: 'var(--text2)' }}>Plat tidak terbaca. Ketik manual.</div>
         )}
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <div style={gayaLabel}>3. Jenis Cuci</div>
+      <div className="flex flex-col gap-2">
+        <JudulLangkah no={2} teks="Jenis cuci" />
         <div className="grid grid-cols-2 gap-2">
           {(Object.keys(JENIS_LAYANAN) as JenisLayanan[]).map((k) => {
             const aktif = jenis === k;
             const harga = k === 'custom' || k === 'gratis' ? null : pengaturan.harga[k];
             return (
               <button
-                key={k} type="button" onClick={() => setJenis(k)} className={k === 'gratis' ? 'rounded-xl text-left col-span-2' : 'rounded-xl text-left'}
-                style={{ padding: '12px 14px', border: aktif ? '2px solid var(--primary)' : '1px solid var(--border)', background: aktif ? '#EEF3FF' : '#fff' }}
+                key={k} type="button" onClick={() => setJenis(k)} aria-pressed={aktif}
+                className={k === 'gratis' ? 'text-left col-span-2' : 'text-left'}
+                style={{ minHeight: 64, padding: '10px 14px', borderRadius: 16, border: aktif ? '2px solid var(--primary)' : '1px solid var(--border)', background: aktif ? '#EEF3FF' : '#fff' }}
               >
-                <div style={{ fontSize: 14, fontWeight: 700 }}>{JENIS_LAYANAN[k]}</div>
+                <div style={{ fontSize: 16, fontWeight: 700, color: aktif ? 'var(--primary)' : 'var(--text)' }}>{JENIS_LAYANAN[k]}</div>
                 <div style={{ fontSize: 13, color: 'var(--text2)' }}>{k === 'gratis' ? 'Rp0, tanpa bagi hasil' : harga ? rupiah(harga) : 'Isi sendiri'}</div>
               </button>
             );
@@ -130,19 +148,23 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
           <input
             type="text" inputMode="numeric" value={hargaCustom} aria-label="Harga khusus (Rp)"
             onChange={(e) => setHargaCustom(e.target.value.replace(/\D/g, ''))} placeholder="Harga (Rp)"
-            style={{ ...gayaInput, fontSize: 16 }}
+            style={gayaInputBesar}
           />
         )}
-        {jenis === 'custom' && hargaKhusus > 0 && (
-          <div style={{ fontSize: 12, fontWeight: 600, color: lewatBatas ? 'var(--danger)' : 'var(--text2)' }}>
-            {lewatBatas ? `Paling besar ${rupiah(pengaturan.hargaCustomMaks)}. Kalau memang lebih, minta owner menaikkan batasnya.` : rupiah(hargaKhusus)}
+        {jenis === 'custom' && lewatBatas && (
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--danger)' }}>
+            Paling besar {rupiah(pengaturan.hargaCustomMaks)}. Kalau memang lebih, minta owner menaikkan batasnya.
           </div>
         )}
       </div>
 
-      <KotakError pesan={error} />
-      <TombolUtama siap={siap} pending={pending} onClick={() => void simpan()}>Simpan &amp; Ambil Nomor Antrian</TombolUtama>
-      <PetunjukKurang kurang={siap || pending || membaca ? [] : kurang} />
+      <div className="flex flex-col gap-2" style={{ marginTop: 'auto' }}>
+        <KotakError pesan={error} />
+        <TombolUtama siap={siap} pending={pending} onClick={() => void simpan()}>
+          {hargaTampil === null ? 'Simpan' : `Simpan · ${rupiah(hargaTampil)}`}
+        </TombolUtama>
+        <PetunjukKurang kurang={siap || pending || membaca ? [] : kurang} />
+      </div>
     </Halaman>
   );
 }

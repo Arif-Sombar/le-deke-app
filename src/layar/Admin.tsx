@@ -4,7 +4,7 @@ import { hitungUpahPerPegawai } from '../lib/upah';
 import { geserTanggal, jamWita, labelTanggal, tanggalWita } from '../lib/waktu';
 import { labelJenis, rupiah } from '../lib/harga';
 import { idDrive } from '../lib/foto';
-import { FotoBesar, GambarKecil, Halaman, KotakError, TombolTeks } from '../komponen';
+import { FotoBesar, GambarKecil, Halaman, KepalaLayar, KotakError, TombolTeks } from '../komponen';
 import { EVENT_KEMBALI, type PropsLayar } from '../navigasi';
 import KartuPajak from './KartuPajak';
 
@@ -25,8 +25,23 @@ type DataAdmin = {
   saldoKas: number;
 };
 
-const kartu = { background: '#fff', border: '1px solid var(--border)', borderRadius: 16, padding: 16 } as const;
-const baris = { padding: '8px 0', borderBottom: '1px solid var(--border)' } as const;
+const baris = { padding: '10px 0', borderTop: '1px solid var(--border)' } as const;
+const kecil = { fontSize: 13, color: 'var(--text2)' } as const;
+const WARNA_BAGI = { owner: '#FFFFFF', pegawai: '#93B4FF', kas: '#4ADE80' } as const;
+
+// Judul bagian: teks tebal di kiri, ringkasan kecil di kanan
+function JudulBagian({ teks, kanan }: { teks: string; kanan?: string }) {
+  return (
+    <div className="flex items-baseline justify-between" style={{ marginTop: 8, paddingBottom: 6 }}>
+      <span style={{ fontSize: 16, fontWeight: 700 }}>{teks}</span>
+      {kanan && <span style={kecil}>{kanan}</span>}
+    </div>
+  );
+}
+
+const Titik = ({ warna }: { warna: string }) => (
+  <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 99, background: warna, flexShrink: 0, display: 'inline-block' }} />
+);
 const FOTO_PER_MINTA = 20; // sama dengan MAKS_FOTO_PER_MINTA di Code.gs
 
 type HasilFoto = { foto: Record<string, string> };
@@ -108,24 +123,22 @@ export default function Admin({ sesi, pengaturan, keluar }: PropsLayar) {
   const fotoBesar = useFotoBesar();
 
   return (
-    <Halaman lebar={960}>
-      <div className="flex items-center justify-between gap-3">
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Cuci Mobil Le-Deke · Owner</div>
-          <div className="truncate" style={{ fontSize: 20, fontWeight: 800 }}>Halo, {sesi.nama}</div>
-        </div>
-        <div className="flex items-center gap-4" style={{ flexShrink: 0 }}>
+    <Halaman lebar={560}>
+      <KepalaLayar
+        kecil={`Owner · ${sesi.nama}`} judul="Rekap toko"
+        kanan={<>
           <TombolTeks disabled={memuat} onClick={() => { void muat(tanggal); setMuatUlang((n) => n + 1); }}>{memuat ? 'Memuat...' : 'Muat ulang'}</TombolTeks>
           <TombolTeks onClick={keluar}>Keluar</TombolTeks>
-        </div>
-      </div>
+        </>}
+      />
 
-      <div className="flex items-center justify-between" style={kartu}>
+      <div className="flex items-center justify-between" style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 20, padding: '4px', minHeight: 56 }}>
         <button type="button" aria-label="Hari sebelumnya" onClick={() => setTanggal(geserTanggal(tanggal, -1))} style={{ fontWeight: 700, width: 44, height: 44, fontSize: 22 }}>‹</button>
         <div className="text-center" style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 700 }}>{labelTanggal(tanggal)}</div>
+          {tanggal === hariIni && <div style={{ fontSize: 16, fontWeight: 700 }}>Hari ini</div>}
+          <div style={tanggal === hariIni ? { fontSize: 13, color: 'var(--text2)' } : { fontSize: 16, fontWeight: 700 }}>{labelTanggal(tanggal)}</div>
           {tanggal !== hariIni && (
-            <button type="button" onClick={() => setTanggal(hariIni)} style={{ fontSize: 12, color: 'var(--primary)', fontWeight: 600 }}>Kembali ke hari ini</button>
+            <button type="button" onClick={() => setTanggal(hariIni)} style={{ fontSize: 13, color: 'var(--primary)', fontWeight: 700 }}>Kembali ke hari ini</button>
           )}
         </div>
         <button
@@ -136,7 +149,7 @@ export default function Admin({ sesi, pengaturan, keluar }: PropsLayar) {
 
       <KotakError pesan={error} />
       {!d ? (
-        !error && <div style={{ fontSize: 13, color: 'var(--text2)', textAlign: 'center', padding: 24 }}>Memuat data...</div>
+        !error && <div style={{ ...kecil, textAlign: 'center', padding: 24 }}>Memuat data...</div>
       ) : (
         <IsiAdmin d={d} mini={mini} bukaFoto={fotoBesar.buka} bagi={pengaturan.bagi ?? BAGI_BAWAAN} />
       )}
@@ -165,124 +178,113 @@ function IsiAdmin({ d, mini, bukaFoto, bagi }: {
     if (!daftarPegawai.some((p) => p.username === a.username)) daftarPegawai.push({ username: a.username, nama: a.nama });
   }
 
+  const hadir = daftarPegawai.filter((p) => d.absensi.some((a) => a.username === p.username && a.waktu_checkin)).length;
+  const bagian = [
+    { kunci: 'owner', label: 'Owner', nilai: totalOwner, porsi: bagi.owner },
+    { kunci: 'pegawai', label: 'Pegawai', nilai: totalPegawai, porsi: bagi.pegawai },
+    { kunci: 'kas', label: 'Kas', nilai: totalKas, porsi: bagi.kas },
+  ] as const;
+
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div style={{ ...kartu, background: 'var(--primary)', color: '#fff', border: 'none' }}>
-          <div style={{ fontSize: 12, opacity: 0.85 }}>Pemasukan</div>
-          <div style={{ fontSize: 22, fontWeight: 800 }}>{rupiah(total)}</div>
-          <div style={{ fontSize: 12, opacity: 0.85 }}>{d.transaksi.length} mobil</div>
+      <div style={{ background: 'var(--primary)', color: '#fff', borderRadius: 24, padding: '20px 22px' }}>
+        <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.85 }}>Pemasukan · {d.transaksi.length} mobil</div>
+        <div style={{ fontSize: 44, fontWeight: 800, lineHeight: 1.1, letterSpacing: '-0.02em' }}>{rupiah(total)}</div>
+        <div className="flex" aria-hidden="true" style={{ height: 8, borderRadius: 99, overflow: 'hidden', gap: 3, margin: '14px 0 12px', background: 'rgba(255,255,255,0.2)' }}>
+          {total > 0 && bagian.map((x) => <span key={x.kunci} style={{ flexGrow: x.nilai, background: WARNA_BAGI[x.kunci] }} />)}
         </div>
-        <div style={kartu}>
-          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Bagian Owner ({persen(bagi.owner)})</div>
-          <div style={{ fontSize: 20, fontWeight: 800 }}>{rupiah(totalOwner)}</div>
-        </div>
-        <div style={kartu}>
-          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Upah Pegawai ({persen(bagi.pegawai)})</div>
-          <div style={{ fontSize: 20, fontWeight: 800 }}>{rupiah(totalPegawai)}</div>
-        </div>
-        <div style={kartu}>
-          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Kas masuk ({persen(bagi.kas)})</div>
-          <div style={{ fontSize: 20, fontWeight: 800 }}>{rupiah(totalKas)}</div>
-          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Belanja {rupiah(totalBelanja)}</div>
+        <div className="grid grid-cols-3 gap-2">
+          {bagian.map((x) => (
+            <div key={x.kunci} style={{ minWidth: 0 }}>
+              <div className="flex items-center gap-1.5" style={{ fontSize: 13, opacity: 0.85 }}>
+                <Titik warna={WARNA_BAGI[x.kunci]} />{x.label}
+              </div>
+              <div className="truncate" style={{ fontSize: 16, fontWeight: 800 }}>{rupiah(x.nilai)}</div>
+              <div style={{ fontSize: 13, opacity: 0.7 }}>{persen(x.porsi)}</div>
+            </div>
+          ))}
         </div>
       </div>
 
-      <div className="flex items-center justify-between" style={{ ...kartu, background: '#F1F8F3' }}>
-        <div>
-          <div style={{ fontSize: 12, color: 'var(--text2)' }}>Saldo kas total (semua hari)</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--success)' }}>{rupiah(d.saldoKas)}</div>
+      <div className="flex items-center justify-between gap-3" style={{ background: 'var(--success-bg)', borderRadius: 20, padding: '16px 18px' }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--success)' }}>Saldo kas</div>
+          <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--success)' }}>{rupiah(d.saldoKas)}</div>
         </div>
-        <div style={{ fontSize: 12, color: 'var(--text2)', textAlign: 'right' }}>Kas masuk dikurangi semua belanja</div>
+        <div style={{ textAlign: 'right' }}>
+          <div style={kecil}>Belanja</div>
+          <div style={{ fontSize: 16, fontWeight: 800 }}>{rupiah(totalBelanja)}</div>
+        </div>
       </div>
 
       {tidakTerbagi > 0.5 && (
-        <div style={{ fontSize: 12, color: 'var(--warning)', background: 'var(--warning-bg)', padding: '8px 12px', borderRadius: 8 }}>
+        <div style={{ fontSize: 13, color: 'var(--warning)', background: 'var(--warning-bg)', padding: '10px 14px', borderRadius: 12 }}>
           {rupiah(tidakTerbagi)} dari upah pegawai belum terbagi ke siapa pun, karena mobil dicatat saat tidak ada pegawai aktif (belum check-in atau sudah menekan Pulang).
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <div style={kartu}>
-          <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 10 }}>Kehadiran Pegawai</div>
-          <div className="flex flex-col gap-2">
-            {daftarPegawai.map((p) => {
-              const a = d.absensi.find((x) => x.username === p.username);
-              const hadir = Boolean(a?.waktu_checkin);
-              const sesuai = a?.status_lokasi === 'sesuai';
-              return (
-                <div key={p.username} className="flex items-center gap-3" style={baris}>
-                  <GambarKecil src={hadir ? gambar(a!.foto_stok_kopi) : null} onClick={() => bukaFoto(a!.foto_stok_kopi)} alt="Foto stok kopi" />
-                  <div className="flex-grow">
-                    <div style={{ fontSize: 14, fontWeight: 700 }}>{p.nama}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text2)' }}>
-                      {hadir
-                        ? `Masuk ${jamWita(a!.waktu_checkin)}` + (a!.waktu_checkout ? ` · pulang ${jamWita(a!.waktu_checkout)}${a!.checkout_manual ? ' (manual)' : ''}` : '')
-                        : 'Belum hadir'}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    {hadir && (
-                      <div style={{
-                        fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 99, display: 'inline-block', whiteSpace: 'nowrap',
-                        color: sesuai ? 'var(--success)' : 'var(--danger)', background: sesuai ? 'var(--success-bg)' : 'var(--danger-bg)',
-                      }}>
-                        {sesuai ? 'Di lokasi' : 'Di luar radius'}
-                      </div>
-                    )}
-                    <div style={{ fontSize: 12, fontWeight: 700, marginTop: 2 }}>{rupiah(upah.get(p.username) ?? 0)}</div>
-                  </div>
-                </div>
-              );
-            })}
-            {daftarPegawai.length === 0 && <div style={{ fontSize: 13, color: 'var(--text2)' }}>Belum ada pegawai aktif.</div>}
-          </div>
-        </div>
-
-        <div style={kartu}>
-          <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 10 }}>Mobil ({d.transaksi.length})</div>
-          <div className="flex flex-col gap-2">
-            {d.transaksi.map((t) => {
-              const jam = jamWita(t.waktu_masuk);
-              return (
-                <div key={t.id} className="flex items-center gap-3" style={baris}>
-                  <GambarKecil src={gambar(t.foto_url)} onClick={() => bukaFoto(t.foto_url)} alt={`Foto ${t.plat_nomor}`} />
-                  <div className="flex-grow">
-                    <div style={{ fontSize: 14, fontWeight: 700 }}>#{t.nomor_antrian} · {t.plat_nomor}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text2)' }}>
-                      {labelJenis(t.jenis_layanan)} · {jam}{t.dicatat_oleh ? ` · ${t.dicatat_oleh}` : ''}
-                    </div>
-                  </div>
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>{rupiah(t.harga)}</div>
-                </div>
-              );
-            })}
-            {d.transaksi.length === 0 && <div style={{ fontSize: 13, color: 'var(--text2)' }}>Belum ada mobil pada tanggal ini.</div>}
-          </div>
-        </div>
-      </div>
-
-      <div style={kartu}>
-        <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 10 }}>Belanja ({d.belanja.length}) · {rupiah(totalBelanja)}</div>
-        <div className="flex flex-col gap-2">
-          {d.belanja.map((b) => (
-            <div key={b.id} className="flex items-center gap-3" style={baris}>
-              <GambarKecil src={gambar(b.foto_struk)} onClick={() => bukaFoto(b.foto_struk)} alt="Foto struk/barang" />
-              <div className="flex-grow">
-                <div style={{ fontSize: 14, fontWeight: 700 }}>{b.keterangan}</div>
-                <div style={{ fontSize: 12, color: 'var(--text2)' }}>
-                  {b.kategori} · {jamWita(b.waktu)}{b.dicatat_oleh ? ` · ${b.dicatat_oleh}` : ''}
+      <div>
+        <JudulBagian teks="Pegawai" kanan={`${hadir} dari ${daftarPegawai.length} hadir`} />
+        {daftarPegawai.map((p) => {
+          const a = d.absensi.find((x) => x.username === p.username);
+          const ada = Boolean(a?.waktu_checkin);
+          const sesuai = a?.status_lokasi === 'sesuai';
+          return (
+            <div key={p.username} className="flex items-center gap-3" style={baris}>
+              <GambarKecil src={ada ? gambar(a!.foto_stok_kopi) : null} onClick={() => bukaFoto(a!.foto_stok_kopi)} alt="Foto stok kopi" />
+              <div className="flex-grow" style={{ minWidth: 0 }}>
+                <div className="truncate" style={{ fontSize: 16, fontWeight: 700, color: ada ? 'var(--text)' : 'var(--text2)' }}>{p.nama}</div>
+                <div style={kecil}>
+                  {ada
+                    ? `Masuk ${jamWita(a!.waktu_checkin)}` + (a!.waktu_checkout ? ` · pulang ${jamWita(a!.waktu_checkout)}${a!.checkout_manual ? ' (manual)' : ''}` : '')
+                      + (sesuai ? '' : ' · di luar radius')
+                    : 'Belum hadir'}
                 </div>
               </div>
-              <div style={{ fontSize: 13, fontWeight: 700 }}>{rupiah(b.nominal)}</div>
+              <div style={{ fontSize: 16, fontWeight: 700 }}>{rupiah(upah.get(p.username) ?? 0)}</div>
+              <Titik warna={!ada ? 'var(--border)' : sesuai ? 'var(--success)' : 'var(--danger)'} />
             </div>
-          ))}
-          {d.belanja.length === 0 && <div style={{ fontSize: 13, color: 'var(--text2)' }}>Belum ada belanja pada tanggal ini.</div>}
-        </div>
+          );
+        })}
+        {daftarPegawai.length === 0 && <div style={{ ...kecil, ...baris }}>Belum ada pegawai aktif.</div>}
       </div>
 
-      <div style={{ fontSize: 12, color: 'var(--text2)', textAlign: 'center' }}>
-        Upah dihitung dari jam check-in sampai pegawai menekan Pulang. Foto dihapus otomatis setelah 60 hari; datanya tetap tersimpan di Google Sheets.
+      <div>
+        <JudulBagian teks="Mobil" kanan={`${d.transaksi.length} mobil`} />
+        {d.transaksi.map((t) => (
+          <div key={t.id} className="flex items-center gap-3" style={baris}>
+            <GambarKecil src={gambar(t.foto_url)} onClick={() => bukaFoto(t.foto_url)} alt={`Foto ${t.plat_nomor}`} />
+            <div className="flex-grow" style={{ minWidth: 0 }}>
+              <div className="truncate" style={{ fontSize: 16, fontWeight: 700 }}>#{t.nomor_antrian} · {t.plat_nomor}</div>
+              <div className="truncate" style={kecil}>
+                {labelJenis(t.jenis_layanan)} · {jamWita(t.waktu_masuk)}{t.dicatat_oleh ? ` · ${t.dicatat_oleh}` : ''}
+              </div>
+            </div>
+            <div style={{ fontSize: 16, fontWeight: 700 }}>{rupiah(t.harga)}</div>
+          </div>
+        ))}
+        {d.transaksi.length === 0 && <div style={{ ...kecil, ...baris }}>Belum ada mobil pada tanggal ini.</div>}
+      </div>
+
+      <div>
+        <JudulBagian teks="Belanja" kanan={rupiah(totalBelanja)} />
+        {d.belanja.map((b) => (
+          <div key={b.id} className="flex items-center gap-3" style={baris}>
+            <GambarKecil src={gambar(b.foto_struk)} onClick={() => bukaFoto(b.foto_struk)} alt="Foto struk/barang" />
+            <div className="flex-grow" style={{ minWidth: 0 }}>
+              <div className="truncate" style={{ fontSize: 16, fontWeight: 700 }}>{b.keterangan}</div>
+              <div className="truncate" style={kecil}>
+                {b.kategori} · {jamWita(b.waktu)}{b.dicatat_oleh ? ` · ${b.dicatat_oleh}` : ''}
+              </div>
+            </div>
+            <div style={{ fontSize: 16, fontWeight: 700 }}>{rupiah(b.nominal)}</div>
+          </div>
+        ))}
+        {d.belanja.length === 0 && <div style={{ ...kecil, ...baris }}>Belum ada belanja pada tanggal ini.</div>}
+      </div>
+
+      <div style={{ ...kecil, textAlign: 'center' }}>
+        Saldo kas = kas masuk dikurangi semua belanja. Upah dihitung dari jam check-in sampai pegawai menekan Pulang. Foto dihapus otomatis setelah 60 hari; datanya tetap ada di Google Sheets.
       </div>
     </>
   );
