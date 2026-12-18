@@ -28,7 +28,8 @@ Catatan ini untuk melanjutkan pekerjaan di sesi berikutnya.
 - **Disetujui pemilik:**
   - desain versi ringkas (layar 8–12) dipakai
   - pegawai **wajib** mengetuk "Selesai" untuk setiap mobil
-- **Belum dikonfirmasi:** apakah layar 1–7 juga diubah ke gaya ringkas.
+  - layar 1–7 juga diubah ke gaya ringkas: satu fokus per layar, 3 ukuran huruf, sedikit tulisan.
+    Mockup layar 1–7 belum dibuat ulang; kerjakan dulu sebelum mengubah aplikasi.
 
 ## Rencana teknis (desain sudah disetujui, siap dikerjakan)
 1. Sheet `transaksi_cuci` mendapat kolom `warna`, `waktu_mulai`, `waktu_selesai`, dan `kode_tempat`.
