@@ -1,0 +1,143 @@
+# Panduan Pemasangan Le-Deke
+
+Panduan ini dikerjakan **sekali** oleh owner. Waktu yang dibutuhkan sekitar 30 menit.
+
+Susunannya:
+
+```
+[APK di HP pegawai] ──internet──> [Apps Script (Web App)] ──> [Google Sheets]  (semua data)
+                                                         └──> [Folder Google Drive] (foto)
+```
+
+---
+
+## 1. Buat Google Sheets dan pasang Apps Script
+
+1. Buka [sheets.new](https://sheets.new) dengan akun Google milik toko, lalu beri nama, misalnya **Le-Deke Data**.
+2. Pilih menu **Extensions → Apps Script**.
+3. Di editor yang terbuka:
+   - Hapus semua isi `Code.gs`, lalu tempel isi file [`apps-script/Code.gs`](../apps-script/Code.gs) dari repo ini.
+   - Klik ikon roda gigi (**Project Settings**), centang **Show "appsscript.json" manifest file in editor**. Kembali ke editor, buka `appsscript.json`, lalu ganti isinya dengan file [`apps-script/appsscript.json`](../apps-script/appsscript.json).
+   - Klik **Save** (ikon disket).
+4. Di bagian atas editor, pilih fungsi **`setup`**, lalu klik **Run**.
+   - Google akan meminta izin. Klik **Review permissions**, pilih akun toko, lalu **Advanced → Go to ... (unsafe) → Allow**. Peringatan "unsafe" ini muncul karena skripnya buatan sendiri, bukan dari Google.
+   - Setelah selesai, Sheets Anda akan punya tab `pegawai`, `absensi`, `transaksi_cuci`, `pengeluaran`, dan `config`. Di Google Drive juga akan muncul folder **Le-Deke Foto**.
+
+## 2. Isi data awal di Sheets
+
+**Tab `config`.** Isi kolom `nilai`:
+
+| kunci | isi dengan |
+|---|---|
+| `lokasi_lat`, `lokasi_lng` | Koordinat toko. Di Google Maps, tekan lama di lokasi toko lalu salin angkanya, misalnya `-5.1477` dan `119.4327`. |
+| `radius_meter` | Jarak maksimal check-in dari toko. Bawaannya 150. |
+| `harga_full`, `harga_luar_saja`, `harga_bus` | Harga cuci. **Bisa diubah kapan saja tanpa update APK.** |
+| `kategori_belanja` | Daftar kategori belanja, dipisah koma. |
+| `versi_minimal`, `link_apk` | Untuk update APK (lihat langkah 7). |
+
+**Tab `pegawai`.** Setup sudah membuat dua akun contoh, `owner` dan `budi`, dengan PIN **1234**. **Segera ganti PIN-nya.**
+
+| kolom | keterangan |
+|---|---|
+| `username` | Huruf kecil, tanpa spasi. Dipakai saat login. |
+| `nama` | Nama yang tampil di aplikasi. |
+| `pin` | PIN untuk login. |
+| `peran` | `pegawai` atau `owner`. |
+| `status` | `aktif` atau `nonaktif`. Akun nonaktif otomatis keluar dari aplikasi. |
+
+> Jangan mengubah nama tab atau nama kolom di baris 1. Menambah kolom baru di sebelah kanan boleh.
+> Data transaksi sebaiknya tidak diedit manual. Kalau perlu koreksi, edit seperlunya dan **jangan menghapus baris**, karena nomor antrian dihitung dari jumlah baris hari itu.
+
+## 3. Deploy sebagai Web App
+
+1. Di editor Apps Script, klik **Deploy → New deployment**.
+2. Klik ikon roda gigi di samping "Select type", lalu pilih **Web app**.
+3. Isi pengaturannya:
+   - **Execute as:** *Me*
+   - **Who has access:** *Anyone*
+4. Klik **Deploy**, lalu salin **Web app URL**. Bentuknya `https://script.google.com/macros/s/..../exec`.
+5. Untuk mengecek, buka URL itu di browser. Kalau muncul `{"ok":true,"pesan":"API Cuci Mobil Le-Deke aktif."}`, berarti berhasil.
+
+> **Kalau nanti `Code.gs` diubah:** pilih **Deploy → Manage deployments**, klik ikon pensil, ubah *Version* menjadi **New version**, lalu **Deploy**.
+> Dengan cara ini URL tetap sama. Jangan memakai "New deployment" lagi, karena URL-nya akan berubah dan semua APK harus dibuat ulang.
+
+## 4. Buat kunci tanda tangan APK (sekali seumur hidup aplikasi)
+
+Android hanya mau memasang update kalau APK baru ditandatangani dengan **kunci yang sama** seperti APK lama.
+**Kalau kunci ini hilang, semua pegawai harus meng-uninstall aplikasi lalu memasang ulang.** Simpan cadangannya di tempat aman, misalnya Google Drive pribadi dan flashdisk.
+
+Buat kuncinya di komputer yang sudah terpasang Java atau Android Studio:
+
+```bash
+keytool -genkeypair -v -keystore ledeke.jks -alias ledeke -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Isi password, lalu ingat atau catat password tersebut. Setelah itu ubah file kunci menjadi teks base64:
+
+```bash
+# Linux / Mac
+base64 -w0 ledeke.jks > ledeke.jks.txt      # Mac: base64 -i ledeke.jks -o ledeke.jks.txt
+# Windows (PowerShell)
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("ledeke.jks")) > ledeke.jks.txt
+```
+
+> ⚠️ Repo ini **publik**. Jangan pernah meng-commit `ledeke.jks`, password, atau `ledeke.jks.txt` ke repo.
+
+## 5. Isi GitHub Secrets
+
+Di GitHub, buka repo ini, lalu **Settings → Secrets and variables → Actions → New repository secret**. Buat 5 secret berikut:
+
+| Nama secret | Isi |
+|---|---|
+| `LEDEKE_API_URL` | Web App URL dari langkah 3. |
+| `LEDEKE_KEYSTORE_BASE64` | Seluruh isi `ledeke.jks.txt`. |
+| `LEDEKE_KEYSTORE_PASSWORD` | Password keystore. |
+| `LEDEKE_KEY_ALIAS` | `ledeke`, atau alias yang Anda pakai. |
+| `LEDEKE_KEY_PASSWORD` | Password kunci. Biasanya sama dengan password keystore. |
+
+## 6. Buat APK
+
+APK dibuat otomatis setiap kali ada perubahan kode yang di-push ke GitHub. Bisa juga dijalankan manual lewat **Actions → Build APK → Run workflow**.
+
+1. Buka tab **Actions** dan klik proses build yang paling baru (yang bertanda hijau).
+2. Di bagian **Artifacts**, unduh `le-deke-vX.Y.Z-kodeN.apk`. Hasilnya berupa file zip yang berisi APK.
+
+Kalau nama file berakhiran `-TES.apk`, artinya secret kunci di langkah 5 belum diisi. APK tes seperti ini **jangan disebar** ke pegawai.
+
+### Memasang di HP pegawai
+
+1. Kirim file APK lewat WhatsApp atau Google Drive.
+2. Buka file tersebut di HP. Android akan meminta izin "Instal aplikasi tidak dikenal" untuk WhatsApp atau Drive. Izinkan.
+3. Kalau Play Protect memberi peringatan, pilih **Tetap instal**. Peringatan ini muncul karena aplikasi tidak berasal dari Play Store.
+4. Saat check-in pertama kali, izinkan akses **Lokasi** dan **Kamera**.
+
+## 7. Mengirim update
+
+1. Di file [`versi.json`](../versi.json), naikkan `kode` (misalnya `1` menjadi `2`; harus selalu bertambah) dan `nama` (misalnya `1.0.0` menjadi `1.1.0`). Lalu push.
+2. Unduh APK baru dari tab Actions (langkah 6), unggah ke Google Drive, lalu atur aksesnya menjadi **Anyone with the link**.
+3. Di tab `config`:
+   - Isi `link_apk` dengan link Drive tersebut.
+   - Kalau versi lama **wajib** diganti, ubah `versi_minimal` menjadi kode baru. HP yang masih memakai versi lama akan langsung menampilkan layar "Ada versi baru aplikasi" beserta tombol unduh.
+4. Atau cukup kirim APK baru lewat WhatsApp. Pegawai membukanya, lalu memilih **Update**. Data login tetap tersimpan.
+
+---
+
+## Batasan yang perlu diketahui
+
+- **Kecepatan:** setiap simpan atau muat butuh sekitar 1–3 detik. Ini wajar untuk Apps Script.
+- **Kuota gratis Google:** sangat cukup untuk beberapa pegawai dan ratusan mobil per hari.
+- **Foto** disimpan di folder Drive **Le-Deke Foto** dengan akses "siapa saja yang punya link boleh melihat", supaya bisa tampil di menu owner. Foto yang lebih tua dari `umur_foto_hari` (bawaan 60 hari) dihapus otomatis setiap jam 03:00 WITA, tetapi barisnya di Sheets tetap ada.
+- **Upah per pegawai** dihitung dari jam check-in dan jam pulang. Pegawai yang tidak menekan "Pulang" dianggap bekerja sampai 17:00 WITA.
+- **Login:** setelah 5 kali salah PIN, akun dikunci selama 15 menit. Sesi login berlaku 12 jam.
+
+## Untuk pengembang
+
+```bash
+npm install                 # butuh Node 24+
+cp .env.example .env        # isi VITE_API_URL
+npm run dev                 # coba di browser (kamera memakai pilih-file)
+npm run uji:backend         # uji logika Code.gs dengan simulasi Sheets/Drive
+npm run apk:debug           # butuh Android SDK + Java 21
+```
+
+Untuk build APK rilis di komputer sendiri, buat file `android/keystore.properties` (jangan di-commit) yang berisi `storeFile`, `storePassword`, `keyAlias`, dan `keyPassword`.

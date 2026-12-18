@@ -1,0 +1,91 @@
+import { useState } from 'react';
+import { panggil, pesanError } from '../lib/api';
+import { ambilFoto } from '../lib/foto';
+import { Halaman, Judul, KotakError, KotakFoto, TombolTeks, TombolUtama, gayaInput, gayaLabel } from '../komponen';
+import type { PropsLayar } from '../navigasi';
+
+export default function Belanja({ pengaturan, pindah }: PropsLayar) {
+  const [kategori, setKategori] = useState('');
+  const [nominal, setNominal] = useState('');
+  const [keterangan, setKeterangan] = useState('');
+  const [foto, setFoto] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function foto_() {
+    setError(null);
+    try {
+      const f = await ambilFoto();
+      if (f) setFoto(f);
+    } catch (e) {
+      setError(pesanError(e));
+    }
+  }
+
+  async function simpan() {
+    setPending(true);
+    setError(null);
+    try {
+      await panggil('catatBelanja', { kategori, nominal: Number(nominal), keterangan, foto });
+      pindah({ nama: 'dashboard' });
+    } catch (e) {
+      setError(pesanError(e));
+      setPending(false);
+    }
+  }
+
+  const siap = kategori !== '' && Number(nominal) > 0 && keterangan.trim().length >= 2 && Boolean(foto);
+
+  return (
+    <Halaman>
+      <Judul teks="Catat Belanja" kanan={<TombolTeks onClick={() => pindah({ nama: 'dashboard' })}>Batal</TombolTeks>} />
+
+      <div style={{ fontSize: 12, color: 'var(--text2)', background: '#FFF8E6', padding: '8px 12px', borderRadius: 8 }}>
+        Uang belanja diambil dari kas.
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <div style={gayaLabel}>Kategori</div>
+        <div className="flex flex-wrap gap-2">
+          {pengaturan.kategoriBelanja.map((k) => {
+            const aktif = kategori === k;
+            return (
+              <button
+                key={k} type="button" onClick={() => setKategori(k)} className="rounded-full"
+                style={{ padding: '8px 14px', fontSize: 13, fontWeight: 600, border: aktif ? '2px solid var(--primary)' : '1px solid var(--border)', background: aktif ? '#EEF3FF' : '#fff' }}
+              >
+                {k}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="nominal" style={gayaLabel}>Nominal (Rp)</label>
+        <input
+          id="nominal" type="number" inputMode="numeric" min={1} value={nominal}
+          onChange={(e) => setNominal(e.target.value)} placeholder="50000"
+          style={{ ...gayaInput, height: 52, fontSize: 20, fontWeight: 700 }}
+        />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="keterangan" style={gayaLabel}>Keterangan (apa yang dibeli)</label>
+        <input
+          id="keterangan" type="text" value={keterangan}
+          onChange={(e) => setKeterangan(e.target.value)} placeholder="contoh: kopi sachet 2 renceng"
+          style={gayaInput}
+        />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <div style={gayaLabel}>Foto struk / barang (wajib)</div>
+        <KotakFoto foto={foto} onClick={() => void foto_()} teks="Foto struk. Kalau tidak ada struk, foto barangnya" />
+      </div>
+
+      <KotakError pesan={error} />
+      <TombolUtama siap={siap} pending={pending} onClick={() => void simpan()}>Simpan Belanja</TombolUtama>
+    </Halaman>
+  );
+}

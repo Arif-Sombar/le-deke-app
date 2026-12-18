@@ -1,0 +1,94 @@
+name: Build APK
+
+on:
+  push:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependensi
+        run: npm ci
+
+      - name: Uji logika backend (Apps Script, disimulasikan)
+        run: npm run uji:backend
+
+      - name: Build aplikasi web
+        env:
+          VITE_API_URL: ${{ secrets.LEDEKE_API_URL }}
+        run: |
+          if [ -z "$VITE_API_URL" ]; then
+            echo "::warning::Secret LEDEKE_API_URL belum diisi. APK ini tidak akan bisa terhubung ke server. Lihat docs/SETUP.md langkah 4."
+          fi
+          npm run build
+          npx cap sync android
+
+      - name: Siapkan kunci tanda tangan
+        id: kunci
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LEDEKE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/ledeke.jks"
+            echo "ada=ya" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Secret LEDEKE_KEYSTORE_BASE64 belum diisi: yang dibuat hanya APK TES (debug). Jangan disebar ke pegawai, karena update berikutnya tidak akan bisa dipasang di atasnya."
+            echo "ada=tidak" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build APK
+        working-directory: android
+        env:
+          LEDEKE_KEYSTORE_FILE: ${{ runner.temp }}/ledeke.jks
+          LEDEKE_KEYSTORE_PASSWORD: ${{ secrets.LEDEKE_KEYSTORE_PASSWORD }}
+          LEDEKE_KEY_ALIAS: ${{ secrets.LEDEKE_KEY_ALIAS }}
+          LEDEKE_KEY_PASSWORD: ${{ secrets.LEDEKE_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [ "${{ steps.kunci.outputs.ada }}" = "ya" ]; then
+            ./gradlew assembleRelease --no-daemon
+          else
+            ./gradlew assembleDebug --no-daemon
+          fi
+
+      - name: Beri nama file APK
+        id: nama
+        run: |
+          KODE=$(node -p "require('./versi.json').kode")
+          NAMA=$(node -p "require('./versi.json').nama")
+          if [ "${{ steps.kunci.outputs.ada }}" = "ya" ]; then
+            SUMBER=android/app/build/outputs/apk/release/app-release.apk
+            FILE="le-deke-v${NAMA}-kode${KODE}.apk"
+          else
+            SUMBER=android/app/build/outputs/apk/debug/app-debug.apk
+            FILE="le-deke-v${NAMA}-kode${KODE}-TES.apk"
+          fi
+          mkdir -p hasil && cp "$SUMBER" "hasil/$FILE"
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.nama.outputs.file }}
+          path: hasil/${{ steps.nama.outputs.file }}
+          retention-days: 30
+
+      - name: Hapus kunci
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ledeke.jks"

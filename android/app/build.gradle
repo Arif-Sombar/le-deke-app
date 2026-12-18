@@ -1,0 +1,79 @@
+apply plugin: 'com.android.application'
+
+// Versi diambil dari versi.json di root repo (satu sumber untuk aplikasi & APK)
+def versiApp = new groovy.json.JsonSlurper().parse(file("${rootDir}/../versi.json"))
+
+// Kunci tanda tangan APK rilis diambil dari environment variable (diisi GitHub Actions
+// dari Secrets) atau dari android/keystore.properties untuk build di komputer sendiri.
+// File kunci TIDAK boleh di-commit.
+def ttd = new Properties()
+def fileTtd = rootProject.file('keystore.properties')
+if (fileTtd.exists()) { fileTtd.withInputStream { ttd.load(it) } }
+def nilaiTtd = { String kunci, String env -> System.getenv(env) ?: ttd.getProperty(kunci) }
+def keystoreFile = nilaiTtd('storeFile', 'LEDEKE_KEYSTORE_FILE')
+def adaKunciRilis = keystoreFile != null && file(keystoreFile).exists()
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+android {
+    namespace = "com.ledeke.cucimobil"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.ledeke.cucimobil"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode versiApp.kode as int
+        versionName versiApp.nama
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (adaKunciRilis) {
+            rilis {
+                storeFile file(keystoreFile)
+                storePassword nilaiTtd('storePassword', 'LEDEKE_KEYSTORE_PASSWORD')
+                keyAlias nilaiTtd('keyAlias', 'LEDEKE_KEY_ALIAS')
+                keyPassword nilaiTtd('keyPassword', 'LEDEKE_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (adaKunciRilis) {
+                signingConfig signingConfigs.rilis
+            }
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
