@@ -31,6 +31,7 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
   const [warna, setWarna] = useState<KunciWarna | ''>('');
   const [warnaOtomatis, setWarnaOtomatis] = useState(false);
   const warnaDipilihRef = useRef(false);
+  const fotoTerakhirRef = useRef<string | null>(null);
 
   async function foto_() {
     setError(null);
@@ -45,8 +46,10 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
     setFoto(f);
     setTidakTerbaca(false);
     setMembaca(true);
+    fotoTerakhirRef.current = f;
     void tebakWarnaDariFoto(f).then((w) => {
-      if (w && !warnaDipilihRef.current) {
+      // Abaikan tebakan dari foto sebelumnya kalau pegawai sudah memotret ulang
+      if (w && !warnaDipilihRef.current && fotoTerakhirRef.current === f) {
         setWarna(w);
         setWarnaOtomatis(true);
       }

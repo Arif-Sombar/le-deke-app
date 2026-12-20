@@ -514,7 +514,11 @@ function dataAntrian_(daftar, cfg, denganPlat) {
   };
   const sisa = []; // menit sampai tiap tempat kosong
   const tempat = [];
-  for (let i = 1; i <= jumlahTempat_(cfg); i++) {
+  // Kalau jumlah_tempat dikurangi saat masih ada mobil di tempat terakhir, tempat itu tetap tampil sampai selesai
+  const jumlah = daftar.reduce(function (m, t) {
+    return statusCuci_(t) === 'dicuci' ? Math.max(m, Number(t.tempat) || 0) : m;
+  }, jumlahTempat_(cfg));
+  for (let i = 1; i <= jumlah; i++) {
     const t = daftar.filter(function (x) { return statusCuci_(x) === 'dicuci' && Number(x.tempat) === i; })[0];
     if (!t) {
       tempat.push({ no: i, mobil: null });
@@ -1454,7 +1458,7 @@ function gambarTv(){
     d.antri.slice(1, 5).forEach(function (m) { h += '<div class="baris">' + dua(m.nomor) + mobil(m.warna, Math.round(window.innerWidth * 0.045)) + '</div>'; });
   } else h += '<div style="font-size:2vw;opacity:.6">Tidak ada antrian</div>';
   if (d.siap.length) h += '<div class="label" style="color:#4ADE80;opacity:1">Siap diambil</div><div class="siapTv">' + d.siap.slice(-6).map(function (m) { return dua(m.nomor); }).join(' ') + '</div>';
-  h += '<div class="catatan">' + (galat ? 'Koneksi terputus, mencoba lagi...' : 'Pantau antrian di HP: pindai QR di kasir') + '</div></div></div>';
+  h += '<div class="catatan">' + (galat ? 'Koneksi terputus, mencoba lagi...' : 'Pantau antrian di HP: pindai QR di ruang tunggu') + '</div></div></div>';
   document.getElementById('app').innerHTML = h;
 }
 function gambar(){ C.mode === 'tv' ? gambarTv() : gambarHp(); }
