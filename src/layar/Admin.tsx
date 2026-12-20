@@ -107,15 +107,19 @@ export default function Admin({ sesi, pengaturan, keluar }: PropsLayar) {
   const [memuat, setMemuat] = useState(true);
   const [muatUlang, setMuatUlang] = useState(0);
 
+  // Pindah tanggal cepat-cepat: hanya balasan permintaan terakhir yang dipakai
+  const nomorMinta = useRef(0);
   const muat = useCallback(async (tgl: string) => {
+    const nomor = ++nomorMinta.current;
     setMemuat(true);
     setError(null);
     try {
-      setData(await panggil<DataAdmin>('admin', { tanggal: tgl }));
+      const hasil = await panggil<DataAdmin>('admin', { tanggal: tgl });
+      if (nomor === nomorMinta.current) setData(hasil);
     } catch (e) {
-      setError(pesanError(e));
+      if (nomor === nomorMinta.current) setError(pesanError(e));
     } finally {
-      setMemuat(false);
+      if (nomor === nomorMinta.current) setMemuat(false);
     }
   }, []);
 

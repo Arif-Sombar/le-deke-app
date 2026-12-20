@@ -2,6 +2,9 @@ import { VERSI_KODE } from './versi';
 
 const API_URL = import.meta.env.VITE_API_URL as string | undefined;
 const KUNCI_SESI = 'ledeke_sesi';
+// Apps Script bisa butuh puluhan detik (mis. menyimpan foto ke Drive), jadi batasnya longgar
+const BATAS_WAKTU_MS = 90_000;
+const PESAN_LAMBAT = 'Server terlalu lama menjawab. Periksa sinyal internet lalu coba lagi.';
 
 /** Alamat halaman publik di Web App: 'antrian' (HP pelanggan) atau 'tv' (papan TV). */
 export const alamatHalaman = (p: 'antrian' | 'tv'): string | null => (API_URL ? `${API_URL}?p=${p}` : null);
@@ -49,24 +52,35 @@ export function simpanSesi(s: Sesi | null) {
 export async function panggil<T>(action: string, data: Record<string, unknown> = {}): Promise<T> {
   if (!API_URL) throw new ApiError('Alamat server belum diatur (VITE_API_URL). Hubungi pembuat aplikasi.');
 
+  // Sinyal buruk bisa membuat permintaan menggantung lama; hentikan supaya pegawai bisa mencoba lagi
+  // (simpan mobil/belanja memakai idKirim, jadi kiriman ulang tidak tercatat dua kali)
+  const batas = new AbortController();
+  const timer = window.setTimeout(() => batas.abort(), BATAS_WAKTU_MS);
   let res: Response;
-  try {
-    // text/plain supaya tidak ada CORS preflight (Apps Script tidak menjawab OPTIONS)
-    res = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, token: ambilSesi()?.token, versi: VERSI_KODE, ...data }),
-      redirect: 'follow',
-    });
-  } catch {
-    throw new ApiError('Tidak bisa terhubung ke server. Periksa koneksi internet lalu coba lagi.');
-  }
-
   let json: Record<string, unknown> | null = null;
   try {
-    json = await res.json();
-  } catch {
-    json = null;
+    try {
+      // text/plain supaya tidak ada CORS preflight (Apps Script tidak menjawab OPTIONS)
+      res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, token: ambilSesi()?.token, versi: VERSI_KODE, ...data }),
+        redirect: 'follow',
+        signal: batas.signal,
+      });
+    } catch {
+      throw new ApiError(batas.signal.aborted
+        ? PESAN_LAMBAT
+        : 'Tidak bisa terhubung ke server. Periksa koneksi internet lalu coba lagi.');
+    }
+    try {
+      json = await res.json();
+    } catch {
+      if (batas.signal.aborted) throw new ApiError(PESAN_LAMBAT);
+      json = null;
+    }
+  } finally {
+    window.clearTimeout(timer);
   }
   if (!json) throw new ApiError(`Server tidak merespons dengan benar (kode ${res.status}). Coba lagi.`);
 

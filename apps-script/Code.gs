@@ -189,7 +189,8 @@ function doPost(e) {
         linkApk: cfg.link_apk || '',
       });
     }
-    const fn = AKSI[req.action];
+    // hasOwnProperty: nama seperti "constructor" atau "toString" bukan aksi
+    const fn = Object.prototype.hasOwnProperty.call(AKSI, req.action) ? AKSI[req.action] : null;
     if (!fn) return json_({ error: 'Aksi tidak dikenal: ' + req.action });
     return json_(fn(req, cfg));
   } catch (err) {
@@ -635,8 +636,11 @@ function aksiAdmin(req) {
   const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(String(req.tanggal || '')) ? req.tanggal : hariIni_();
 
   const pegawai = baca_('pegawai')
-    .filter(function (p) { return p.peran === 'pegawai' && p.status === 'aktif'; })
-    .map(function (p) { return { username: String(p.username).toLowerCase(), nama: p.nama }; })
+    .filter(function (p) {
+      return String(p.peran || '').trim().toLowerCase() !== 'owner' && String(p.status || '').trim().toLowerCase() === 'aktif' &&
+        String(p.username || '').trim() !== '';
+    })
+    .map(function (p) { return { username: String(p.username).trim().toLowerCase(), nama: String(p.nama || p.username).trim() }; })
     .sort(function (a, b) { return String(a.nama).localeCompare(String(b.nama)); });
 
   // Saldo dihitung dari dua kolom saja, bukan seluruh isi tab, supaya tetap cepat walau data bertahun-tahun
@@ -1026,6 +1030,29 @@ function config_() {
   CONFIG_AWAL.forEach(function (c) { cfg[c[0]] = c[1]; });
   baca_('config').forEach(function (r) {
     if (r.kunci) cfg[String(r.kunci).trim()] = String(r.nilai).trim();
+  });
+  return rapikanConfig_(cfg);
+}
+
+// Angka di tab config sering diketik gaya Indonesia. Rupiah: "50.000" / "Rp 50.000" -> "50000"
+// (kalau tidak, Number("50.000") = 50). Desimal: "-5,1477" -> "-5.1477".
+// Koordinat yang ditempel utuh dari Google Maps ke lokasi_lat ("-5.1477, 119.4327") dipecah dua.
+const CONFIG_RUPIAH = ['harga_full', 'harga_luar_saja', 'harga_bus', 'harga_custom_maks', 'belanja_maks', 'pajak_bebas_omzet'];
+const CONFIG_DESIMAL = ['lokasi_lat', 'lokasi_lng', 'radius_meter', 'akurasi_gps_maks', 'pajak_tarif_persen', 'jumlah_tempat', 'menit_cuci', 'umur_foto_hari', 'versi_minimal'];
+
+function rapikanConfig_(cfg) {
+  const pasang = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/.exec(cfg.lokasi_lat || '');
+  if (pasang && String(cfg.lokasi_lng || '').trim() === '') {
+    cfg.lokasi_lat = pasang[1];
+    cfg.lokasi_lng = pasang[2];
+  }
+  CONFIG_RUPIAH.forEach(function (k) {
+    const v = String(cfg[k] === undefined ? '' : cfg[k]).replace(/^rp\.?\s*/i, '').replace(/\s+/g, '');
+    cfg[k] = /^\d{1,3}([.,]\d{3})+$/.test(v) ? v.replace(/[.,]/g, '') : v;
+  });
+  CONFIG_DESIMAL.forEach(function (k) {
+    const v = String(cfg[k] === undefined ? '' : cfg[k]).trim();
+    cfg[k] = /^-?\d+,\d+$/.test(v) ? v.replace(',', '.') : v;
   });
   return cfg;
 }

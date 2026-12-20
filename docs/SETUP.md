@@ -32,7 +32,7 @@ Susunannya:
 | `lokasi_lat`, `lokasi_lng` | Koordinat toko. Di Google Maps, tekan lama di lokasi toko lalu salin angkanya, misalnya `-5.1477` dan `119.4327`. |
 | `radius_meter` | Jarak maksimal check-in dari toko. Bawaannya 150. **Di luar jarak ini check-in ditolak**, jadi `lokasi_lat`/`lokasi_lng` wajib diisi dengan benar. |
 | `akurasi_gps_maks` | Akurasi GPS terburuk yang masih diterima saat check-in (meter). Bawaannya 100. |
-| `harga_full`, `harga_luar_saja`, `harga_bus` | Harga cuci. **Bisa diubah kapan saja tanpa update APK.** |
+| `harga_full`, `harga_luar_saja`, `harga_bus` | Harga cuci. **Bisa diubah kapan saja tanpa update APK.** Boleh ditulis `50000` atau `50.000`. |
 | `kategori_belanja` | Daftar kategori belanja, dipisah koma. |
 | `harga_custom_maks` | Harga Khusus paling besar yang boleh diisi pegawai. Bawaannya 500000. |
 | `belanja_maks` | Nominal satu kali belanja paling besar yang boleh diisi pegawai. Bawaannya 2000000. |

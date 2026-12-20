@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { panggil, pesanError } from '../lib/api';
 import { nomorDua, type DataAntrian, type MobilAntrian } from '../lib/antrian';
 import { Halaman, IkonMobil, KepalaLayar, KotakError, Memuat, TombolTeks } from '../komponen';
@@ -12,18 +12,29 @@ export default function Antrian({ pindah }: PropsLayar) {
   const [memuat, setMemuat] = useState(false);
   const [menyimpan, setMenyimpan] = useState<string | null>(null);
 
+  // Setiap permintaan bernomor: balasan yang datang setelah balasan lebih baru diabaikan
+  // (mis. muat ulang otomatis yang terkirim sebelum tombol Selesai ditekan)
+  const nomorMinta = useRef(0);
+  const nomorTampil = useRef(0);
+  const pakai = useCallback((nomor: number, d: DataAntrian) => {
+    if (nomor < nomorTampil.current) return;
+    nomorTampil.current = nomor;
+    setData(d);
+  }, []);
+
   const muat = useCallback(async () => {
+    const nomor = ++nomorMinta.current;
     setMemuat(true);
     try {
       const r = await panggil<{ antrian: DataAntrian }>('antrian');
-      setData(r.antrian);
+      pakai(nomor, r.antrian);
       setError(null);
     } catch (e) {
       setError(pesanError(e));
     } finally {
       setMemuat(false);
     }
-  }, []);
+  }, [pakai]);
 
   useEffect(() => {
     void muat();
@@ -36,8 +47,9 @@ export default function Antrian({ pindah }: PropsLayar) {
     setMenyimpan(m.id);
     setError(null);
     try {
+      const nomor = ++nomorMinta.current;
       const r = await panggil<{ antrian: DataAntrian }>('selesaiCuci', { id: m.id });
-      setData(r.antrian);
+      pakai(nomor, r.antrian);
     } catch (e) {
       setError(pesanError(e));
     } finally {

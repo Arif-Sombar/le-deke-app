@@ -1,33 +1,12 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { infoWarna } from './lib/warna';
 
-export const gayaInput: CSSProperties = {
-  height: 48,
-  border: '1px solid var(--border)',
-  padding: '0 14px',
-  fontSize: 15,
-  background: '#fff',
-  borderRadius: 8,
-  width: '100%',
-};
-
-export const gayaLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: 'var(--text2)' };
-
 export function Halaman({ children, lebar = 420 }: { children: ReactNode; lebar?: number }) {
   return (
     <div className="w-full min-h-screen flex flex-col" style={{ background: 'var(--bg)', padding: '20px 20px 32px' }}>
       <div className="flex flex-col gap-4 flex-grow" style={{ maxWidth: lebar, margin: '0 auto', width: '100%' }}>
         {children}
       </div>
-    </div>
-  );
-}
-
-export function Judul({ teks, kanan }: { teks: string; kanan?: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between" style={{ height: 40 }}>
-      <div style={{ fontSize: 16, fontWeight: 700 }}>{teks}</div>
-      {kanan}
     </div>
   );
 }
@@ -84,37 +63,6 @@ export function PetunjukKurang({ kurang }: { kurang: string[] }) {
     <div style={{ textAlign: 'center', fontSize: 13, color: 'var(--warning)', fontWeight: 700 }}>
       Belum lengkap: {kurang.join(', ')}
     </div>
-  );
-}
-
-export function KotakFoto({ foto, onClick, teks }: { foto: string | null; onClick: () => void; teks: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={foto ? 'Ganti foto' : teks}
-      className="w-full rounded-2xl flex flex-col items-center justify-center gap-2 relative overflow-hidden"
-      style={{
-        height: 170,
-        border: foto ? 'none' : '2px dashed var(--border)',
-        background: foto ? `center / cover no-repeat url(${foto})` : '#fff',
-      }}
-    >
-      {!foto && (
-        <>
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--text2)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2Z" />
-            <circle cx="12" cy="13" r="4" />
-          </svg>
-          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)', padding: '0 16px' }}>{teks}</div>
-        </>
-      )}
-      {foto && (
-        <div className="absolute" style={{ right: 10, bottom: 10, fontSize: 12, fontWeight: 700, color: '#fff', background: 'rgba(0,0,0,0.6)', padding: '4px 10px', borderRadius: 99 }}>
-          Ketuk untuk ganti foto
-        </div>
-      )}
-    </button>
   );
 }
 

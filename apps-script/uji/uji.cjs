@@ -233,6 +233,36 @@ r = post({ action: 'status', token: tSiti });
 sheets.config.getRange = asli;
 cek('error internal disamarkan', /Terjadi kesalahan di server/.test(r.error) && !/rahasia/.test(r.error), r);
 
+// angka config gaya Indonesia
+{
+  const atur = (k, v) => { const row = cfgRows.find((x) => x[0] === k); const lama = row[1]; row[1] = v; return () => { row[1] = lama; }; };
+  const balik = [atur('harga_full', 'Rp 60.000'), atur('belanja_maks', '2.000.000'), atur('lokasi_lat', '-5,1477'), atur('pajak_tarif_persen', '0,5')];
+  const cfg = G.config_();
+  cek('config: rupiah bertitik & desimal koma dibaca benar', cfg.harga_full === '60000' && cfg.belanja_maks === '2000000' && cfg.lokasi_lat === '-5.1477' && cfg.pajak_tarif_persen === '0.5', cfg);
+  balik.forEach((f) => f());
+  const b2 = [atur('lokasi_lat', '-5.1477, 119.4327'), atur('lokasi_lng', '')];
+  const c2 = G.config_();
+  cek('config: koordinat ditempel utuh di lokasi_lat dipecah', c2.lokasi_lat === '-5.1477' && c2.lokasi_lng === '119.4327', c2);
+  b2.forEach((f) => f());
+  cek('config: angka biasa tidak berubah', G.config_().harga_full === '50000' && G.config_().lokasi_lng === '119.4327');
+}
+
+// nama aksi bawaan objek bukan aksi
+r = post({ action: 'constructor', token: tBudi });
+cek('aksi "constructor" ditolak', /Aksi tidak dikenal/.test(r.error), r);
+r = post({ action: 'toString' });
+cek('aksi "toString" ditolak', /Aksi tidak dikenal/.test(r.error), r);
+
+// menu owner: peran/status yang diketik dengan huruf besar tetap terbaca
+{
+  const row = sheets.pegawai.data.find((x) => x[0] === 'budi');
+  const lama = [row[3], row[4]];
+  row[3] = 'Pegawai'; row[4] = 'Aktif ';
+  const a = post({ action: 'admin', token: tOwner });
+  cek('admin: pegawai "Aktif"/"Pegawai" tetap tampil', a.pegawai && a.pegawai.some((p) => p.username === 'budi'), a.pegawai);
+  row[3] = lama[0]; row[4] = lama[1];
+}
+
 // versi minimal
 cfgRows.find((r) => r[0] === 'versi_minimal')[1] = '3';
 cfgRows.find((r) => r[0] === 'link_apk')[1] = 'https://drive/x';
