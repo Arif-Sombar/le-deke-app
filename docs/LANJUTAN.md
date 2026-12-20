@@ -35,7 +35,8 @@ Catatan ini untuk melanjutkan pekerjaan di sesi berikutnya.
     → 5 Nomor antrian → 12 Antrian. Ukuran huruf: 13 / 16 / 24, ditambah satu angka utama per layar.
 
 ## Fitur antrian & progres cuci (selesai di kode, menunggu Code.gs ditempel)
-- Layar 1–7 sudah memakai gaya ringkas (APK 1.1.0 → 1.2.0).
+- Layar 1–7 sudah memakai gaya ringkas (APK 1.1.0 → 1.2.0). Layar login tetap memakai pilihan nama (`daftarPegawai`),
+  bukan isian nama seperti di mockup lama `Main.dc.html`; ketik username hanya untuk owner atau kalau daftar gagal dimuat.
 - `transaksi_cuci` mendapat kolom `warna`, `status_cuci` (antri/dicuci/selesai), `tempat`, `waktu_mulai`,
   `waktu_selesai`, `selesai_oleh`. Kolom ini ditambahkan otomatis saat mobil pertama dicatat; tidak perlu `setup`.
   Baris lama tanpa `status_cuci` tidak ikut antrian.

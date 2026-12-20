@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { panggil, pesanError } from '../lib/api';
 import { nomorDua, type DataAntrian, type MobilAntrian } from '../lib/antrian';
 import { Halaman, IkonMobil, KepalaLayar, KotakError, Memuat, TombolTeks } from '../komponen';
@@ -11,11 +11,15 @@ export default function Antrian({ pindah }: PropsLayar) {
   const [error, setError] = useState<string | null>(null);
   const [memuat, setMemuat] = useState(false);
   const [menyimpan, setMenyimpan] = useState<string | null>(null);
+  // Nomor permintaan terakhir: hasil permintaan yang lebih lama tidak boleh menimpa data yang lebih baru
+  const urutan = useRef(0);
 
   const muat = useCallback(async () => {
+    const ke = ++urutan.current;
     setMemuat(true);
     try {
       const r = await panggil<{ antrian: DataAntrian }>('antrian');
+      if (ke !== urutan.current) return;
       setData(r.antrian);
       setError(null);
     } catch (e) {
@@ -35,6 +39,7 @@ export default function Antrian({ pindah }: PropsLayar) {
     if (!window.confirm(`Nomor ${nomorDua(m.nomor)} (${m.plat}) selesai dicuci?`)) return;
     setMenyimpan(m.id);
     setError(null);
+    urutan.current++;
     try {
       const r = await panggil<{ antrian: DataAntrian }>('selesaiCuci', { id: m.id });
       setData(r.antrian);

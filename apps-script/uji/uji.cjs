@@ -222,6 +222,10 @@ cek('nomor antrian = terbesar + 1', r.nomor_antrian === 6, r);
   a = post({ action: 'antrian', token: tSiti }).antrian;
   cek('jumlah tempat dari config', a.tempat.length === 3 && !a.tempat[2].mobil, a.tempat);
   sheets.config.data.pop();
+  sheets.config.data.push(['jumlah_tempat', '1', '']);
+  a = post({ action: 'antrian', token: tSiti }).antrian;
+  cek('tempat dikurangi: mobil di tempat 2 tetap tampil', a.tempat.length === 2 && !!a.tempat[1].mobil, a.tempat);
+  sheets.config.data.pop();
   // kolom baru ditambahkan otomatis di Sheets lama
   cek('kolom antrian ada', ['warna', 'status_cuci', 'tempat', 'waktu_mulai', 'waktu_selesai', 'selesai_oleh'].every((k) => h().includes(k)), h());
 }

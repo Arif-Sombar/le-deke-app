@@ -107,7 +107,7 @@ function buatBackend(pathKode) {
   }
 
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(pathKode, 'utf8') + '\nthis.__t={setup,doPost,doGet,bersihkanFoto,tutupAksesFotoLama,pindahkanDataUjicoba,__drive:DriveApp};', ctx);
+  vm.runInContext(fs.readFileSync(pathKode, 'utf8') + '\nthis.__t={setup,doPost,doGet,bersihkanFoto,tutupAksesFotoLama,pindahkanDataUjicoba:typeof pindahkanDataUjicoba=="function"?pindahkanDataUjicoba:null,__drive:DriveApp};', ctx);
   const G = ctx.__t;
   const post = (body) => JSON.parse(G.doPost({ postData: { contents: JSON.stringify(body) } }).isi);
   return { G, post, sheets, drive };
