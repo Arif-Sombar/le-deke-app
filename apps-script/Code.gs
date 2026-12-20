@@ -25,6 +25,13 @@ const PESAN_ERROR_UMUM = 'Terjadi kesalahan di server. Coba lagi sebentar; kalau
 const BAGI = { pegawai: 0.4, owner: 0.4, kas: 0.2 };
 
 const JENIS_LAYANAN = ['full', 'luar_saja', 'bus', 'custom', 'gratis'];
+// Warna mobil untuk ikon di antrian (kunci yang disimpan di Sheets). Sama dengan src/lib/warna.ts
+const WARNA_MOBIL = {
+  putih: '#F4F3EF', silver: '#C2C6CC', abu: '#6B7079', hitam: '#1E1E22',
+  merah: '#C8312B', biru: '#2457C5', hijau: '#2F7D4F', coklat: '#7A5232',
+};
+const MENIT_SIAP_DIAMBIL = 60; // mobil selesai tampil di "Siap diambil" selama ini
+const KUNCI_CACHE_ANTRIAN = 'antrian_publik';
 
 // Pajak UMKM (PPh Final) untuk wajib pajak orang pribadi. Angka tarif & batas bebas bisa diubah di tab config.
 const BATAS_OMZET_UMKM = 4800000000; // di atas ini tahun berikutnya tidak bisa memakai tarif final
@@ -40,7 +47,8 @@ const RUJUKAN_PAJAK = [
 const TABEL = {
   pegawai: ['username', 'nama', 'pin', 'peran', 'status'],
   absensi: ['tanggal', 'username', 'nama', 'waktu_checkin', 'lat', 'lng', 'jarak_meter', 'status_lokasi', 'foto_stok_kopi', 'waktu_checkout', 'checkout_manual', 'akurasi_meter'],
-  transaksi_cuci: ['id', 'tanggal', 'nomor_antrian', 'plat_nomor', 'jenis_layanan', 'harga', 'bagian_pegawai', 'bagian_owner', 'bagian_kas', 'waktu_masuk', 'dicatat_oleh', 'foto_url'],
+  transaksi_cuci: ['id', 'tanggal', 'nomor_antrian', 'plat_nomor', 'jenis_layanan', 'harga', 'bagian_pegawai', 'bagian_owner', 'bagian_kas', 'waktu_masuk', 'dicatat_oleh', 'foto_url',
+    'warna', 'status_cuci', 'tempat', 'waktu_mulai', 'waktu_selesai', 'selesai_oleh'],
   pengeluaran: ['id', 'tanggal', 'waktu', 'kategori', 'nominal', 'keterangan', 'dicatat_oleh', 'foto_struk'],
   config: ['kunci', 'nilai', 'keterangan'],
 };
@@ -70,6 +78,8 @@ const CONFIG_AWAL = [
   ['pajak_tarif_persen', '0.5', 'Tarif PPh Final UMKM, persen dari omzet kotor.'],
   ['pajak_bebas_omzet', '500000000', 'Omzet setahun yang tidak dikenai pajak (wajib pajak orang pribadi).'],
   ['omzet_luar_aplikasi', '', 'Omzet yang tidak tercatat di aplikasi (mis. sebelum aplikasi dipakai), per bulan. Contoh: 2026-01=12000000, 2026-02=15000000'],
+  ['jumlah_tempat', '2', 'Jumlah tempat cuci yang dipakai bersamaan.'],
+  ['menit_cuci', '20', 'Perkiraan lama cuci satu mobil (menit) untuk halaman antrian. Setelah ada 3 mobil selesai hari itu, dipakai rata-rata hari itu.'],
   ['umur_foto_hari', '60', 'Foto lebih tua dari ini dihapus otomatis (datanya tetap).'],
   ['versi_minimal', '1', 'Kode versi APK paling lama yang masih boleh dipakai. Naikkan untuk memaksa update.'],
   ['link_apk', '', 'Link download APK terbaru (misal link Google Drive). Ditampilkan saat pegawai harus update.'],
@@ -136,7 +146,17 @@ function setup() {
 // ============================================================
 // Membuka URL Web App di browser (oleh owner) menjalankan setup sekali secara otomatis,
 // jadi setup juga bisa dilakukan dari HP tanpa membuka editor Apps Script.
-function doGet() {
+function doGet(e) {
+  const p = e && e.parameter ? String(e.parameter.p || '') : '';
+  if (p === 'data' || p === 'antrian' || p === 'tv') {
+    try {
+      if (p === 'data') return json_(antrianPublik_());
+      return halamanAntrian_(p);
+    } catch (err) {
+      console.error(err);
+      return json_({ error: PESAN_ERROR_UMUM });
+    }
+  }
   let pesan = 'API Cuci Mobil Le-Deke aktif.';
   if (!PropertiesService.getScriptProperties().getProperty('SETUP_SELESAI')) {
     setup();
@@ -188,6 +208,8 @@ const AKSI = {
   checkin: aksiCheckin,
   pulang: aksiPulang,
   catatCuci: aksiCatatCuci,
+  antrian: aksiAntrian,
+  selesaiCuci: aksiSelesaiCuci,
   catatBelanja: aksiCatatBelanja,
   dashboard: aksiDashboard,
   admin: aksiAdmin,
@@ -327,6 +349,7 @@ function aksiCatatCuci(req, cfg) {
   const sesi = sesi_(req, 'pegawai');
   const plat = String(req.plat || '').toUpperCase().replace(/\s+/g, ' ').trim();
   const jenis = String(req.jenis || '');
+  const warna = WARNA_MOBIL.hasOwnProperty(String(req.warna)) ? String(req.warna) : '';
   if (plat.length < 3) throw new Gagal('Plat nomor wajib diisi.');
   if (JENIS_LAYANAN.indexOf(jenis) === -1) throw new Gagal('Pilih jenis cuci dulu.');
   cekFoto_(req.foto, 'Foto mobil wajib diambil dulu.');
@@ -380,14 +403,167 @@ function aksiCatatCuci(req, cfg) {
       waktu_masuk: new Date(),
       dicatat_oleh: sesi.nama,
       foto_url: foto,
+      warna: warna,
+      status_cuci: 'antri',
     };
+    // Langsung masuk tempat cuci kalau ada yang kosong (mobil yang antri lebih dulu didahulukan)
+    isiTempatKosong_(hariIni.concat([baris]), cfg, new Date());
     tambah_('transaksi_cuci', baris);
+    hapusCacheAntrian_();
     return hasilCuci_(baris);
   });
 }
 
+// ============================================================
+// ANTRIAN CUCI
+// status_cuci: antri -> dicuci (di tempat 1..jumlah_tempat) -> selesai (pegawai menekan Selesai).
+// Baris lama tanpa status_cuci (dicatat sebelum fitur ini) tidak ikut antrian.
+// ============================================================
+function aksiAntrian(req, cfg) {
+  sesi_(req);
+  return { antrian: dataAntrian_(bacaTanggal_('transaksi_cuci', hariIni_()), cfg, true) };
+}
+
+function aksiSelesaiCuci(req, cfg) {
+  const sesi = sesi_(req, 'pegawai');
+  const id = String(req.id || '');
+  const tanggal = hariIni_();
+  const daftar = kunci_(function () {
+    const hariIni = bacaTanggal_('transaksi_cuci', tanggal);
+    const t = hariIni.filter(function (x) { return String(x.id) === id; })[0];
+    if (!t) throw new Gagal('Mobil ini tidak ada di antrian hari ini. Muat ulang antrian.');
+    const status = statusCuci_(t);
+    if (status === 'dicuci') {
+      const ubahan = { status_cuci: 'selesai', waktu_selesai: new Date(), selesai_oleh: sesi.nama };
+      ubah_('transaksi_cuci', t._baris, ubahan);
+      Object.keys(ubahan).forEach(function (k) { t[k] = ubahan[k]; });
+      // Mobil antri berikutnya masuk ke tempat yang baru kosong
+      isiTempatKosong_(hariIni, cfg, new Date());
+    } else if (status !== 'selesai') {
+      // Sudah selesai = tombol ditekan dua kali, cukup kirim antrian terbaru
+      throw new Gagal('Mobil ini belum mulai dicuci.');
+    }
+    return hariIni;
+  });
+  hapusCacheAntrian_();
+  return { antrian: dataAntrian_(daftar, cfg, true) };
+}
+
+function statusCuci_(t) {
+  const s = String(t.status_cuci || '').trim().toLowerCase();
+  return s === 'antri' || s === 'dicuci' || s === 'selesai' ? s : '';
+}
+
+function jumlahTempat_(cfg) {
+  const n = Math.round(Number(cfg.jumlah_tempat));
+  return n >= 1 && n <= 10 ? n : 2;
+}
+
+function urutNomor_(a, b) {
+  return (Number(a.nomor_antrian) || 0) - (Number(b.nomor_antrian) || 0);
+}
+
+function waktuMs_(v) {
+  if (v instanceof Date) return v.getTime();
+  const d = v ? new Date(v) : null;
+  return d && !isNaN(d.getTime()) ? d.getTime() : 0;
+}
+
+// Isi tempat cuci yang kosong dengan mobil antri paling awal. Baris yang sudah ada di Sheets
+// (punya _baris) langsung diubah; objek baris ikut diubah supaya pemanggil memakai data terbaru.
+function isiTempatKosong_(daftar, cfg, sekarang) {
+  const dipakai = daftar.filter(function (t) { return statusCuci_(t) === 'dicuci'; })
+    .map(function (t) { return Number(t.tempat); });
+  const antri = daftar.filter(function (t) { return statusCuci_(t) === 'antri'; }).sort(urutNomor_);
+  for (let i = 1; i <= jumlahTempat_(cfg) && antri.length; i++) {
+    if (dipakai.indexOf(i) !== -1) continue;
+    const t = antri.shift();
+    const ubahan = { status_cuci: 'dicuci', tempat: i, waktu_mulai: sekarang };
+    if (t._baris) ubah_('transaksi_cuci', t._baris, ubahan);
+    Object.keys(ubahan).forEach(function (k) { t[k] = ubahan[k]; });
+  }
+}
+
+// Lama cuci (menit): rata-rata 10 mobil terakhir yang selesai hari ini, atau angka di config
+function menitCuci_(daftar, cfg) {
+  const lama = daftar
+    .filter(function (t) { return statusCuci_(t) === 'selesai' && waktuMs_(t.waktu_mulai) && waktuMs_(t.waktu_selesai); })
+    .sort(function (a, b) { return waktuMs_(a.waktu_selesai) - waktuMs_(b.waktu_selesai); })
+    .slice(-10)
+    .map(function (t) { return (waktuMs_(t.waktu_selesai) - waktuMs_(t.waktu_mulai)) / 60000; });
+  if (lama.length >= 3) {
+    const rata = lama.reduce(function (s, x) { return s + x; }, 0) / lama.length;
+    return Math.min(120, Math.max(5, Math.round(rata)));
+  }
+  const n = Math.round(Number(cfg.menit_cuci));
+  return n >= 1 && n <= 240 ? n : 20;
+}
+
+// Data antrian. denganPlat = untuk aplikasi pegawai; halaman publik hanya nomor, warna, dan waktu.
+function dataAntrian_(daftar, cfg, denganPlat) {
+  const sekarang = Date.now();
+  const menit = menitCuci_(daftar, cfg);
+  const isi = function (t) {
+    const o = { nomor: Number(t.nomor_antrian) || 0, warna: WARNA_MOBIL.hasOwnProperty(String(t.warna)) ? String(t.warna) : '' };
+    if (denganPlat) {
+      o.id = String(t.id);
+      o.plat = String(t.plat_nomor);
+    }
+    return o;
+  };
+  const sisa = []; // menit sampai tiap tempat kosong
+  const tempat = [];
+  for (let i = 1; i <= jumlahTempat_(cfg); i++) {
+    const t = daftar.filter(function (x) { return statusCuci_(x) === 'dicuci' && Number(x.tempat) === i; })[0];
+    if (!t) {
+      tempat.push({ no: i, mobil: null });
+      sisa.push(0);
+      continue;
+    }
+    const berjalan = Math.max(0, Math.floor((sekarang - (waktuMs_(t.waktu_mulai) || sekarang)) / 60000));
+    const lagi = Math.max(1, menit - berjalan);
+    const m = isi(t);
+    m.menitBerjalan = berjalan;
+    m.sisaMenit = lagi;
+    tempat.push({ no: i, mobil: m });
+    sisa.push(lagi);
+  }
+  const antri = daftar.filter(function (t) { return statusCuci_(t) === 'antri'; }).sort(urutNomor_).map(function (t) {
+    // Mobil ini masuk ke tempat yang paling cepat kosong
+    let k = 0;
+    for (let i = 1; i < sisa.length; i++) if (sisa[i] < sisa[k]) k = i;
+    const m = isi(t);
+    m.tungguMenit = sisa[k];
+    sisa[k] += menit;
+    return m;
+  });
+  const batas = sekarang - MENIT_SIAP_DIAMBIL * 60000;
+  const siap = daftar
+    .filter(function (t) { return statusCuci_(t) === 'selesai' && waktuMs_(t.waktu_selesai) >= batas; })
+    .sort(urutNomor_).slice(-8).map(isi);
+  return { jam: Utilities.formatDate(new Date(), TZ, 'HH:mm'), menitCuci: menit, tempat: tempat, antri: antri, siap: siap };
+}
+
+// Data untuk halaman publik, disimpan sebentar supaya banyak HP yang membuka tidak membebani Sheets
+function antrianPublik_() {
+  const cache = CacheService.getScriptCache();
+  const ada = cache.get(KUNCI_CACHE_ANTRIAN);
+  if (ada) return JSON.parse(ada);
+  const data = dataAntrian_(bacaTanggal_('transaksi_cuci', hariIni_()), config_(), false);
+  cache.put(KUNCI_CACHE_ANTRIAN, JSON.stringify(data), 15);
+  return data;
+}
+
+function hapusCacheAntrian_() {
+  CacheService.getScriptCache().remove(KUNCI_CACHE_ANTRIAN);
+}
+
 function hasilCuci_(t) {
-  return { nomor_antrian: Number(t.nomor_antrian), plat_nomor: String(t.plat_nomor), jenis_layanan: t.jenis_layanan, harga: Number(t.harga) };
+  return {
+    nomor_antrian: Number(t.nomor_antrian), plat_nomor: String(t.plat_nomor), jenis_layanan: t.jenis_layanan, harga: Number(t.harga),
+    warna: WARNA_MOBIL.hasOwnProperty(String(t.warna)) ? String(t.warna) : '',
+    status_cuci: statusCuci_(t), tempat: Number(t.tempat) || 0,
+  };
 }
 
 // Rupiah bulat; bagian kas = sisa, supaya jumlah ketiganya selalu sama dengan harga
@@ -433,17 +609,19 @@ function aksiCatatBelanja(req, cfg) {
   return { ok: true };
 }
 
-function aksiDashboard(req) {
+function aksiDashboard(req, cfg) {
   const sesi = sesi_(req, 'pegawai');
   const tanggal = hariIni_();
+  const trx = bacaTanggal_('transaksi_cuci', tanggal);
   return {
+    antrian: dataAntrian_(trx, cfg, true),
     tanggal: tanggal,
     saya: sesi.username,
     absensi: absensiTanggal_(tanggal),
-    transaksi: transaksiTanggal_(tanggal).map(function (t) {
+    transaksi: trx.map(barisTrx_).sort(urutWaktuTurun_('waktu_masuk')).map(function (t) {
       return {
         id: t.id, nomor_antrian: t.nomor_antrian, plat_nomor: t.plat_nomor, jenis_layanan: t.jenis_layanan,
-        harga: t.harga, bagian_pegawai: t.bagian_pegawai, waktu_masuk: t.waktu_masuk,
+        harga: t.harga, bagian_pegawai: t.bagian_pegawai, waktu_masuk: t.waktu_masuk, warna: t.warna, status_cuci: t.status_cuci,
       };
     }),
     belanja: belanjaTanggal_(tanggal).map(function (b) {
@@ -819,6 +997,8 @@ function barisTrx_(t) {
     waktu_masuk: waktuTeks_(t.waktu_masuk),
     dicatat_oleh: t.dicatat_oleh || '',
     foto_url: t.foto_url || null,
+    warna: WARNA_MOBIL.hasOwnProperty(String(t.warna)) ? String(t.warna) : '',
+    status_cuci: statusCuci_(t),
   };
 }
 
@@ -1030,9 +1210,18 @@ function jumlahKolom_(nama, kolom) {
   return bacaKolom_(nama, kolom).reduce(function (s, v) { return s + (Number(v) || 0); }, 0);
 }
 
+// Kolom baru di TABEL yang belum ada di Sheets langsung ditambahkan (tanpa perlu menjalankan setup lagi)
+function pastikanKolom_(nama, sh) {
+  const h = header_(sh);
+  const kurang = (TABEL[nama] || []).filter(function (k) { return h.indexOf(k) === -1; });
+  if (kurang.length === 0) return h;
+  sh.getRange(1, h.length + 1, 1, kurang.length).setValues([kurang]).setFontWeight('bold');
+  return h.concat(kurang);
+}
+
 function tambah_(nama, obj) {
   const sh = sheet_(nama);
-  const h = header_(sh);
+  const h = pastikanKolom_(nama, sh);
   const teks = KOLOM_TEKS[nama] || [];
   const baris = sh.getLastRow() + 1;
   if (baris > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
@@ -1048,7 +1237,7 @@ function formatKolom_(k) {
 
 function ubah_(nama, baris, obj) {
   const sh = sheet_(nama);
-  const h = header_(sh);
+  const h = pastikanKolom_(nama, sh);
   Object.keys(obj).forEach(function (k) {
     const kol = h.indexOf(k);
     if (kol !== -1) sh.getRange(baris, kol + 1).setValue(obj[k]);
@@ -1070,6 +1259,160 @@ function kunci_(fn) {
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
+
+// ============================================================
+// HALAMAN PUBLIK ANTRIAN (?p=antrian untuk HP pelanggan, ?p=tv untuk papan TV)
+// Hanya menampilkan nomor antrian, warna mobil, dan perkiraan waktu. Tanpa plat nomor.
+// Data diambil dari ?p=data (bukan google.script.run, supaya fungsi lain tidak bisa dipanggil dari halaman).
+// ============================================================
+function halamanAntrian_(mode) {
+  const cfg = JSON.stringify({ mode: mode, url: ScriptApp.getService().getUrl(), warna: WARNA_MOBIL }).replace(/</g, '\\u003c');
+  return HtmlService.createHtmlOutput(HTML_ANTRIAN.replace('__CFG__', function () { return cfg; }))
+    .setTitle(mode === 'tv' ? 'Papan Antrian Le-Deke' : 'Antrian Le-Deke')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+const HTML_ANTRIAN = `<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:#F7F5F0;color:#221D17}
+.hp{max-width:480px;margin:0 auto;padding:16px 16px 32px}
+.atas{display:flex;align-items:center;gap:8px;height:40px;font-weight:800;font-size:16px}
+.logo{width:28px;height:28px;border-radius:8px;background:#1D4ED8;display:flex;align-items:center;justify-content:center}
+.jam{margin-left:auto;font-size:13px;font-weight:700;color:#6F6856}
+.kartu{background:#1D4ED8;color:#fff;border-radius:24px;padding:20px;margin:12px 0 20px}
+.kartu .kecil{font-size:13px;opacity:.85;font-weight:700}
+.besar{font-size:88px;font-weight:800;line-height:1;letter-spacing:-.04em}
+.ikonPutih{background:#fff;border-radius:16px;padding:10px 12px}
+.tahap{display:flex;gap:6px;margin-top:16px}.tahap div{flex:1}
+.garis{height:6px;border-radius:9px;background:rgba(255,255,255,.3)}.garis.on{background:#fff}
+.tahap span{display:block;font-size:13px;margin-top:6px;opacity:.7}.tahap .on+span{opacity:1;font-weight:700}
+h2{font-size:16px;margin:20px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.grid.dua{grid-template-columns:repeat(2,1fr)}
+.ubin{background:#fff;border:1px solid #E4E0D6;border-radius:16px;min-height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:inherit;color:inherit;cursor:pointer;padding:8px}
+.ubin b{font-size:24px;font-weight:800}
+.ubin.pilih{background:#1D4ED8;border-color:#1D4ED8;color:#fff}
+.ubin.siap{background:#E7F4EB;border-color:#E7F4EB;color:#136C34}
+.kosong{color:#6F6856;font-size:13px}
+.ket{font-size:13px;color:#6F6856;text-align:center;margin-top:24px}
+.ganti{background:none;border:none;color:#fff;font:inherit;font-size:13px;font-weight:700;text-decoration:underline;padding:8px 0;cursor:pointer}
+.galat{background:#FBEAEA;color:#B91C1C;font-size:13px;border-radius:12px;padding:10px 14px;margin-top:12px}
+body.tv{background:#0E1838;color:#fff;overflow:hidden}
+.tv .papan{display:flex;gap:2vw;height:100vh;padding:3vw}
+.tv .tempat{flex:1;display:flex;gap:2vw}
+.tv .bay{flex:1;background:#18244D;border-radius:2vw;padding:2.5vw;display:flex;flex-direction:column}
+.tv .bay .judul{font-size:1.8vw;opacity:.75}
+.tv .bay .isi{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1vw}
+.tv .bay .no{font-size:13vw;font-weight:800;line-height:1;letter-spacing:-.04em}
+.tv .bar{height:.7vw;border-radius:1vw;background:rgba(255,255,255,.15);overflow:hidden}.tv .bar i{display:block;height:100%;background:#7DA2FF}
+.tv .bay .waktu{font-size:1.8vw;font-weight:700;margin-top:1vw}
+.tv .kanan{width:26vw;display:flex;flex-direction:column}
+.tv .kanan .jamTv{display:flex;align-items:center;justify-content:space-between;font-size:3vw;font-weight:800}
+.tv .label{font-size:1.6vw;opacity:.75;margin:2.5vw 0 1vw}
+.tv .berikut{background:#F2B21B;color:#0E1838;border-radius:1.6vw;padding:1.2vw 2vw;display:flex;align-items:center;gap:1.5vw}
+.tv .berikut b{font-size:6vw;font-weight:800;line-height:1}
+.tv .baris{display:flex;align-items:center;gap:1.5vw;font-size:3.4vw;font-weight:800;padding:.6vw 2vw}
+.tv .siapTv{font-size:3.4vw;font-weight:800;color:#4ADE80;letter-spacing:.02em}
+.tv .catatan{margin-top:auto;font-size:1.4vw;opacity:.6}
+</style></head>
+<body><div id="app"></div>
+<script>
+var C = __CFG__;
+var data = null, galat = false;
+var KUNCI = 'ledeke_nomor';
+function dua(n){ return (n < 10 ? '0' : '') + n; }
+function mobil(w, lebar){
+  var c = C.warna[w] || '#D9D5CB', t = Math.round(lebar * 30 / 64);
+  return '<svg aria-hidden="true" width="'+lebar+'" height="'+t+'" viewBox="0 0 64 30" style="display:block;flex-shrink:0">'
+   +'<path d="M3 21.5v-4.2c0-1.6 1-2.8 2.6-3.2l9.4-2.4 7.2-6.1c1.2-1 2.6-1.6 4.2-1.6h13.8c1.9 0 3.6.7 5 2l6.3 5.6 5.6 1.4c1.7.4 2.9 1.9 2.9 3.6v4.9c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2z" fill="'+c+'" stroke="rgba(0,0,0,.28)" stroke-width="1"/>'
+   +'<path d="M17.5 12.2l6.2-5.1c.8-.6 1.7-1 2.7-1h5.6v6.1zM35 12.2V6.1h5c1.2 0 2.3.4 3.2 1.2l5.3 4.9z" fill="#CFE3F5"/>'
+   +'<circle cx="16" cy="23.5" r="5" fill="#26221D"/><circle cx="16" cy="23.5" r="2" fill="#C9C4B8"/>'
+   +'<circle cx="48" cy="23.5" r="5" fill="#26221D"/><circle cx="48" cy="23.5" r="2" fill="#C9C4B8"/></svg>';
+}
+var LOGO = '<svg width="14" height="14" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2.7S5 10.3 5 15a7 7 0 0 0 14 0c0-4.7-7-12.3-7-12.3z"/></svg>';
+function jamSekarang(){ return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Makassar' }).replace('.', ':'); }
+function hariIni(){ return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Makassar' }); }
+function nomorSaya(){
+  try { var s = JSON.parse(localStorage.getItem(KUNCI) || 'null'); return s && s.tgl === hariIni() ? s.nomor : null; } catch (e) { return pilihan; }
+}
+var pilihan = null;
+function pilih(n){
+  pilihan = n;
+  try { if (n === null) localStorage.removeItem(KUNCI); else localStorage.setItem(KUNCI, JSON.stringify({ nomor: n, tgl: hariIni() })); } catch (e) {}
+  gambar();
+}
+function menit(m){ return m <= 1 ? 'sebentar lagi' : '±' + m + ' menit'; }
+function cari(n){
+  if (n === null) return null;
+  for (var i = 0; i < data.tempat.length; i++) { var m = data.tempat[i].mobil; if (m && m.nomor === n) return { s: 1, m: m }; }
+  for (i = 0; i < data.antri.length; i++) if (data.antri[i].nomor === n) return { s: 0, m: data.antri[i] };
+  for (i = 0; i < data.siap.length; i++) if (data.siap[i].nomor === n) return { s: 2, m: data.siap[i] };
+  return null;
+}
+function ubin(m, kelas){
+  return '<button class="ubin ' + kelas + '" onclick="pilih(' + m.nomor + ')">' + mobil(m.warna, 40) + '<b>' + dua(m.nomor) + '</b></button>';
+}
+function gambarHp(){
+  var n = nomorSaya(); if (n === null) n = pilihan;
+  var h = '<div class="hp"><div class="atas"><span class="logo">' + LOGO + '</span>Le-Deke<span class="jam">' + jamSekarang() + '</span></div>';
+  if (!data) { document.getElementById('app').innerHTML = h + (galat ? '<div class="galat">Gagal memuat antrian. Mencoba lagi...</div>' : '<p class="ket">Memuat antrian...</p>') + '</div>'; return; }
+  var x = cari(n);
+  if (x) {
+    var teks = x.s === 0 ? '<b style="font-size:24px">' + menit(x.m.tungguMenit) + '</b> lagi dicuci'
+      : x.s === 1 ? '<b style="font-size:24px">Sedang dicuci</b> · selesai ' + menit(x.m.sisaMenit)
+      : '<b style="font-size:24px">Selesai!</b> Silakan ambil mobil Anda';
+    h += '<div class="kartu"><div class="kecil">Nomor Anda</div><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div class="besar">' + dua(x.m.nomor) + '</div><div class="ikonPutih">' + mobil(x.m.warna, 72) + '</div></div>'
+      + '<div style="margin-top:8px;font-size:13px">' + teks + '</div>'
+      + '<div class="tahap"><div><div class="garis on"></div><span>Antri</span></div><div><div class="garis' + (x.s >= 1 ? ' on' : '') + '"></div><span>Dicuci</span></div><div><div class="garis' + (x.s >= 2 ? ' on' : '') + '"></div><span>Selesai</span></div></div>'
+      + '<button class="ganti" onclick="pilih(null)">Ganti nomor</button></div>';
+  } else {
+    h += '<div class="kartu"><div class="kecil">Pantau antrian Anda</div><div style="font-size:24px;font-weight:800;margin-top:4px">Ketuk nomor antrian Anda di bawah</div></div>';
+  }
+  h += '<h2>Sedang dicuci</h2><div class="grid dua">';
+  data.tempat.forEach(function (t) {
+    h += t.mobil ? ubin(t.mobil, t.mobil.nomor === n ? 'pilih' : '') : '<div class="ubin"><span class="kosong">Tempat ' + t.no + ' kosong</span></div>';
+  });
+  h += '</div><h2>Antrian</h2>';
+  h += data.antri.length ? '<div class="grid">' + data.antri.map(function (m) { return ubin(m, m.nomor === n ? 'pilih' : ''); }).join('') + '</div>' : '<p class="kosong">Tidak ada antrian.</p>';
+  if (data.siap.length) h += '<h2>Siap diambil</h2><div class="grid">' + data.siap.map(function (m) { return ubin(m, m.nomor === n ? 'pilih' : 'siap'); }).join('') + '</div>';
+  h += (galat ? '<div class="galat">Koneksi terputus. Mencoba lagi...</div>' : '') + '<p class="ket">Diperbarui otomatis. Perkiraan waktu bisa berubah.</p></div>';
+  document.getElementById('app').innerHTML = h;
+}
+function gambarTv(){
+  var h = '<div class="papan"><div class="tempat">';
+  var d = data || { tempat: [], antri: [], siap: [] };
+  d.tempat.forEach(function (t) {
+    var m = t.mobil;
+    h += '<div class="bay"><div class="judul">Tempat ' + t.no + '</div><div class="isi">'
+      + (m ? mobil(m.warna, Math.round(window.innerWidth * 0.14)) + '<div class="no">' + dua(m.nomor) + '</div>' : '<div style="font-size:2.4vw;opacity:.5">Kosong</div>')
+      + '</div>' + (m ? '<div class="bar"><i style="width:' + Math.min(100, Math.round(100 * m.menitBerjalan / Math.max(1, d.menitCuci))) + '%"></i></div><div class="waktu">' + menit(m.sisaMenit) + '</div>' : '') + '</div>';
+  });
+  h += '</div><div class="kanan"><div class="jamTv"><span class="logo" style="width:3vw;height:3vw;border-radius:.8vw">' + LOGO + '</span>' + jamSekarang() + '</div>';
+  h += '<div class="label">Berikutnya</div>';
+  if (d.antri.length) {
+    h += '<div class="berikut"><b>' + dua(d.antri[0].nomor) + '</b><span style="background:#fff;border-radius:1vw;padding:.5vw .8vw">' + mobil(d.antri[0].warna, Math.round(window.innerWidth * 0.06)) + '</span></div>';
+    d.antri.slice(1, 5).forEach(function (m) { h += '<div class="baris">' + dua(m.nomor) + mobil(m.warna, Math.round(window.innerWidth * 0.045)) + '</div>'; });
+  } else h += '<div style="font-size:2vw;opacity:.6">Tidak ada antrian</div>';
+  if (d.siap.length) h += '<div class="label" style="color:#4ADE80;opacity:1">Siap diambil</div><div class="siapTv">' + d.siap.slice(-6).map(function (m) { return dua(m.nomor); }).join(' ') + '</div>';
+  h += '<div class="catatan">' + (galat ? 'Koneksi terputus, mencoba lagi...' : 'Pantau antrian di HP: pindai QR di kasir') + '</div></div></div>';
+  document.getElementById('app').innerHTML = h;
+}
+function gambar(){ C.mode === 'tv' ? gambarTv() : gambarHp(); }
+function muat(){
+  fetch(C.url + '?p=data').then(function (r) { return r.json(); }).then(function (d) {
+    if (d.error) throw new Error(d.error);
+    data = d; galat = false; gambar();
+  }).catch(function () { galat = true; gambar(); });
+}
+if (C.mode === 'tv') document.body.className = 'tv';
+pilihan = nomorSaya();
+gambar(); muat();
+setInterval(muat, 20000);
+setInterval(gambar, 30000);
+window.addEventListener('resize', gambar);
+</script></body></html>`;
 
 // ============================================================
 // UTILITAS WAKTU & JARAK

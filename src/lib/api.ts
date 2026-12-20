@@ -3,6 +3,9 @@ import { VERSI_KODE } from './versi';
 const API_URL = import.meta.env.VITE_API_URL as string | undefined;
 const KUNCI_SESI = 'ledeke_sesi';
 
+/** Alamat halaman publik di Web App: 'antrian' (HP pelanggan) atau 'tv' (papan TV). */
+export const alamatHalaman = (p: 'antrian' | 'tv'): string | null => (API_URL ? `${API_URL}?p=${p}` : null);
+
 export type Peran = 'pegawai' | 'owner';
 export type Sesi = { token: string; username: string; nama: string; peran: Peran };
 

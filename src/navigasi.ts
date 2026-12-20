@@ -4,7 +4,11 @@ import type { Pengaturan, Sesi } from './lib/api';
 // pada event ini untuk menutup jendelanya sendiri, sehingga aplikasi tidak ikut keluar.
 export const EVENT_KEMBALI = 'ledeke:kembali';
 
-export type HasilCuci = { nomor_antrian: number; plat_nomor: string; jenis_layanan: string; harga: number };
+export type HasilCuci = {
+  nomor_antrian: number; plat_nomor: string; jenis_layanan: string; harga: number;
+  // Hanya dari Code.gs yang sudah punya fitur antrian
+  warna?: string; status_cuci?: string; tempat?: number;
+};
 
 export type Layar =
   | { nama: 'memuat' }
@@ -14,6 +18,7 @@ export type Layar =
   | { nama: 'cuci' }
   | { nama: 'berhasil'; hasil: HasilCuci }
   | { nama: 'belanja' }
+  | { nama: 'antrian' }
   | { nama: 'admin' }
   | { nama: 'update'; linkApk: string }
   | { nama: 'gagal'; pesan: string };

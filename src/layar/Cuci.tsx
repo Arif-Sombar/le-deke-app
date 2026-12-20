@@ -3,6 +3,7 @@ import { panggil, pesanError } from '../lib/api';
 import { bacaPlat } from '../lib/bacaPlat';
 import { ambilFoto } from '../lib/foto';
 import { JENIS_LAYANAN, rupiah, type JenisLayanan } from '../lib/harga';
+import { WARNA, infoWarna, tebakWarnaDariFoto, type KunciWarna } from '../lib/warna';
 import { AreaFoto, Halaman, JudulLangkah, KepalaLayar, KotakError, LabelStatus, PetunjukKurang, TombolUtama, gayaInputBesar } from '../komponen';
 import type { HasilCuci, PropsLayar } from '../navigasi';
 
@@ -26,6 +27,10 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
   const [membaca, setMembaca] = useState(false);
   const [platOtomatis, setPlatOtomatis] = useState<string | null>(null);
   const [tidakTerbaca, setTidakTerbaca] = useState(false);
+  // Warna mobil: ditebak dari foto, kecuali pegawai sudah memilih sendiri
+  const [warna, setWarna] = useState<KunciWarna | ''>('');
+  const [warnaOtomatis, setWarnaOtomatis] = useState(false);
+  const warnaDipilihRef = useRef(false);
 
   async function foto_() {
     setError(null);
@@ -40,6 +45,12 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
     setFoto(f);
     setTidakTerbaca(false);
     setMembaca(true);
+    void tebakWarnaDariFoto(f).then((w) => {
+      if (w && !warnaDipilihRef.current) {
+        setWarna(w);
+        setWarnaOtomatis(true);
+      }
+    });
     const terbaca = await bacaPlat(f);
     setMembaca(false);
     // Jangan timpa plat yang sudah diketik sendiri oleh pegawai (termasuk selama foto dibaca)
@@ -66,7 +77,7 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
     setPending(true);
     setError(null);
     try {
-      const hasil = await panggil<HasilCuci>('catatCuci', { idKirim, plat, jenis, hargaCustom: hargaKhusus, foto });
+      const hasil = await panggil<HasilCuci>('catatCuci', { idKirim, plat, jenis, hargaCustom: hargaKhusus, foto, warna });
       pindah({ nama: 'berhasil', hasil });
     } catch (e) {
       setError(pesanError(e));
@@ -127,7 +138,35 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
       </div>
 
       <div className="flex flex-col gap-2">
-        <JudulLangkah no={2} teks="Jenis cuci" />
+        <JudulLangkah no={2} teks="Warna" kanan={
+          warna ? (
+            <span className="flex items-center gap-2" style={{ fontSize: 13, fontWeight: 700, color: 'var(--text2)' }}>
+              {warnaOtomatis && <LabelStatus jenis="success">Otomatis</LabelStatus>}
+              {infoWarna(warna)?.label}
+            </span>
+          ) : <span style={{ fontSize: 13, color: 'var(--text2)' }}>Pilih warna</span>
+        } />
+        <div className="flex items-center justify-between" role="radiogroup" aria-label="Warna mobil">
+          {WARNA.map((w) => {
+            const aktif = warna === w.kunci;
+            return (
+              <button
+                key={w.kunci} type="button" role="radio" aria-checked={aktif} aria-label={w.label}
+                onClick={() => { warnaDipilihRef.current = true; setWarna(w.kunci); setWarnaOtomatis(false); }}
+                className="flex items-center justify-center" style={{ width: 44, height: 44 }}
+              >
+                <span style={{
+                  width: 34, height: 34, borderRadius: 99, background: w.hex, border: '1px solid rgba(0,0,0,0.18)',
+                  boxShadow: aktif ? '0 0 0 3px var(--bg), 0 0 0 5px var(--primary)' : 'none',
+                }} />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <JudulLangkah no={3} teks="Jenis cuci" />
         <div className="grid grid-cols-2 gap-2">
           {(Object.keys(JENIS_LAYANAN) as JenisLayanan[]).map((k) => {
             const aktif = jenis === k;

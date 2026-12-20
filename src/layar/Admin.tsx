@@ -4,9 +4,10 @@ import { hitungUpahPerPegawai } from '../lib/upah';
 import { geserTanggal, jamWita, labelTanggal, tanggalWita } from '../lib/waktu';
 import { labelJenis, rupiah } from '../lib/harga';
 import { idDrive } from '../lib/foto';
-import { FotoBesar, GambarKecil, Halaman, KepalaLayar, KotakError, TombolTeks } from '../komponen';
+import { FotoBesar, GambarKecil, Halaman, IkonMobil, KepalaLayar, KotakError, TombolTeks } from '../komponen';
 import { EVENT_KEMBALI, type PropsLayar } from '../navigasi';
 import KartuPajak from './KartuPajak';
+import KartuLayarPelanggan from './KartuLayarPelanggan';
 
 type DataAdmin = {
   tanggal: string;
@@ -19,7 +20,7 @@ type DataAdmin = {
   transaksi: {
     id: string; nomor_antrian: number; plat_nomor: string; jenis_layanan: string; harga: number;
     bagian_pegawai: number; bagian_owner: number; bagian_kas: number; waktu_masuk: string | null;
-    dicatat_oleh: string; foto_url: string | null;
+    dicatat_oleh: string; foto_url: string | null; warna?: string; status_cuci?: string;
   }[];
   belanja: { id: string; kategori: string; nominal: number; keterangan: string; waktu: string | null; dicatat_oleh: string; foto_struk: string | null }[];
   saldoKas: number;
@@ -27,6 +28,11 @@ type DataAdmin = {
 
 const baris = { padding: '10px 0', borderTop: '1px solid var(--border)' } as const;
 const kecil = { fontSize: 13, color: 'var(--text2)' } as const;
+const STATUS_CUCI: Record<string, { label: string; warna: string }> = {
+  antri: { label: 'Antri', warna: 'var(--warning)' },
+  dicuci: { label: 'Dicuci', warna: 'var(--primary)' },
+  selesai: { label: 'Selesai', warna: 'var(--success)' },
+};
 const WARNA_BAGI = { owner: '#FFFFFF', pegawai: '#93B4FF', kas: '#4ADE80' } as const;
 
 // Judul bagian: teks tebal di kiri, ringkasan kecil di kanan
@@ -154,6 +160,7 @@ export default function Admin({ sesi, pengaturan, keluar }: PropsLayar) {
         <IsiAdmin d={d} mini={mini} bukaFoto={fotoBesar.buka} bagi={pengaturan.bagi ?? BAGI_BAWAAN} />
       )}
       <KartuPajak bulan={tanggal.slice(0, 7)} muatUlang={muatUlang} />
+      <KartuLayarPelanggan />
       {fotoBesar.id && <FotoBesar src={fotoBesar.src} error={fotoBesar.error} onTutup={fotoBesar.tutup} />}
     </Halaman>
   );
@@ -255,12 +262,22 @@ function IsiAdmin({ d, mini, bukaFoto, bagi }: {
           <div key={t.id} className="flex items-center gap-3" style={baris}>
             <GambarKecil src={gambar(t.foto_url)} onClick={() => bukaFoto(t.foto_url)} alt={`Foto ${t.plat_nomor}`} />
             <div className="flex-grow" style={{ minWidth: 0 }}>
-              <div className="truncate" style={{ fontSize: 16, fontWeight: 700 }}>#{t.nomor_antrian} · {t.plat_nomor}</div>
+              <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
+                {t.status_cuci !== undefined && <IkonMobil warna={t.warna} lebar={32} />}
+                <span className="truncate" style={{ fontSize: 16, fontWeight: 700 }}>#{t.nomor_antrian} · {t.plat_nomor}</span>
+              </div>
               <div className="truncate" style={kecil}>
                 {labelJenis(t.jenis_layanan)} · {jamWita(t.waktu_masuk)}{t.dicatat_oleh ? ` · ${t.dicatat_oleh}` : ''}
               </div>
             </div>
-            <div style={{ fontSize: 16, fontWeight: 700 }}>{rupiah(t.harga)}</div>
+            <div className="text-right">
+              <div style={{ fontSize: 16, fontWeight: 700 }}>{rupiah(t.harga)}</div>
+              {STATUS_CUCI[t.status_cuci ?? ''] && (
+                <div className="flex items-center justify-end gap-1.5" style={{ fontSize: 13, color: 'var(--text2)' }}>
+                  <Titik warna={STATUS_CUCI[t.status_cuci!].warna} />{STATUS_CUCI[t.status_cuci!].label}
+                </div>
+              )}
+            </div>
           </div>
         ))}
         {d.transaksi.length === 0 && <div style={{ ...kecil, ...baris }}>Belum ada mobil pada tanggal ini.</div>}

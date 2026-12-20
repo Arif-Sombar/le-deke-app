@@ -9,6 +9,7 @@ import Dashboard from './layar/Dashboard';
 import Cuci from './layar/Cuci';
 import Berhasil from './layar/Berhasil';
 import Belanja from './layar/Belanja';
+import Antrian from './layar/Antrian';
 import Admin from './layar/Admin';
 import Update from './layar/Update';
 
@@ -74,7 +75,7 @@ export default function App() {
     const h = CapApp.addListener('backButton', () => {
       if (!window.dispatchEvent(new Event(EVENT_KEMBALI, { cancelable: true }))) return;
       const n = layarRef.current.nama;
-      if (n === 'cuci' || n === 'belanja' || n === 'berhasil') setLayar({ nama: 'dashboard' });
+      if (n === 'cuci' || n === 'belanja' || n === 'berhasil' || n === 'antrian') setLayar({ nama: 'dashboard' });
       else void CapApp.exitApp();
     });
     return () => {
@@ -126,6 +127,7 @@ export default function App() {
     case 'cuci': return <Cuci {...props} />;
     case 'berhasil': return <Berhasil {...props} hasil={layar.hasil} />;
     case 'belanja': return <Belanja {...props} />;
+    case 'antrian': return <Antrian {...props} />;
     case 'admin': return <Admin {...props} />;
   }
 }

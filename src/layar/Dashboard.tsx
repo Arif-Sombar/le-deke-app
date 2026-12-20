@@ -3,15 +3,17 @@ import { panggil, pesanError } from '../lib/api';
 import { hitungUpahPerPegawai, type AbsenRow } from '../lib/upah';
 import { jamWita, tanggalWita } from '../lib/waktu';
 import { labelJenis, rupiah } from '../lib/harga';
-import { Halaman, KepalaLayar, KotakError, Memuat, TombolBesar, TombolTeks } from '../komponen';
+import { Halaman, IkonMobil, KepalaLayar, KotakError, Memuat, TombolBesar, TombolTeks } from '../komponen';
+import { nomorDua, type DataAntrian } from '../lib/antrian';
 import type { PropsLayar } from '../navigasi';
 
 type DataDashboard = {
   tanggal: string;
   saya: string;
   absensi: AbsenRow[];
-  transaksi: { id: string; nomor_antrian: number; plat_nomor: string; jenis_layanan: string; harga: number; bagian_pegawai: number; waktu_masuk: string | null }[];
+  transaksi: { id: string; nomor_antrian: number; plat_nomor: string; jenis_layanan: string; harga: number; bagian_pegawai: number; waktu_masuk: string | null; warna?: string }[];
   belanja: { id: string; kategori: string; nominal: number; keterangan: string }[];
+  antrian?: DataAntrian; // belum ada di Code.gs lama
 };
 
 // Contoh: "Jumat, 18 Des"
@@ -101,6 +103,33 @@ export default function Dashboard({ sesi, pindah, keluar }: PropsLayar) {
         <div style={{ fontSize: 13, opacity: 0.85, marginTop: 2 }}>{mobil} mobil · perkiraan</div>
       </div>
 
+      {data.antrian && (
+        <button
+          type="button" onClick={() => pindah({ nama: 'antrian' })} className="text-left"
+          style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 20, padding: '14px 16px' }}
+        >
+          <div className="flex items-center justify-between" style={{ marginBottom: 10 }}>
+            <span style={{ fontSize: 16, fontWeight: 700 }}>Antrian</span>
+            <span className="flex items-center gap-1" style={{ fontSize: 13, color: 'var(--text2)' }}>
+              {data.antrian.antri.length} menunggu
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {data.antrian.tempat.map((t) => (
+              <div key={t.no} className="flex items-center gap-3" style={{ background: 'var(--bg)', borderRadius: 14, padding: '8px 12px', minHeight: 52 }}>
+                {t.mobil ? (
+                  <>
+                    <IkonMobil warna={t.mobil.warna} lebar={44} />
+                    <span style={{ fontSize: 24, fontWeight: 800 }}>{nomorDua(t.mobil.nomor)}</span>
+                  </>
+                ) : <span style={{ fontSize: 13, color: 'var(--text2)' }}>Tempat {t.no} kosong</span>}
+              </div>
+            ))}
+          </div>
+        </button>
+      )}
+
       {mobil > 0 && (
         <div style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 20, padding: '14px 16px' }}>
           <div className="flex items-center justify-between" style={{ marginBottom: 6 }}>
@@ -109,7 +138,8 @@ export default function Dashboard({ sesi, pindah, keluar }: PropsLayar) {
           </div>
           {data.transaksi.slice(0, 5).map((t) => (
             <div key={t.id} className="flex items-center gap-3" style={{ padding: '8px 0', borderTop: '1px solid var(--border)' }}>
-              <span style={{ fontSize: 24, fontWeight: 800, minWidth: 40 }}>{String(t.nomor_antrian).padStart(2, '0')}</span>
+              <span style={{ fontSize: 24, fontWeight: 800, minWidth: 40 }}>{nomorDua(t.nomor_antrian)}</span>
+              {data.antrian && <IkonMobil warna={t.warna} lebar={40} />}
               <span className="flex-grow" style={{ minWidth: 0 }}>
                 <span className="block truncate" style={{ fontSize: 16, fontWeight: 700, letterSpacing: 1 }}>{t.plat_nomor}</span>
                 <span className="block" style={{ fontSize: 13, color: 'var(--text2)' }}>{labelJenis(t.jenis_layanan)} · {jamWita(t.waktu_masuk)}</span>

@@ -40,6 +40,7 @@ function buatBackend(pathKode) {
   function fmt(d, tz, pola) {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).map((x) => [x.type, x.value]));
     if (pola === 'yyyy-MM-dd HH:mm') return `${p.year}-${p.month}-${p.day} 12:00`;
+    if (pola === 'HH:mm') return new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
     if (pola !== 'yyyy-MM-dd') throw new Error('pola ' + pola);
     return `${p.year}-${p.month}-${p.day}`;
   }
@@ -73,7 +74,8 @@ function buatBackend(pathKode) {
       getFolderById: (id) => { if (!drive[id]) throw new Error('no'); return drive[id]; },
       getFileById: (id) => { if (!drive[id]) throw new Error('no'); return drive[id]; },
     },
-    ScriptApp: { getProjectTriggers: () => [], newTrigger: () => { const t = { timeBased: () => t, everyDays: () => t, atHour: () => t, inTimezone: () => t, create: () => t }; return t; } },
+    HtmlService: { createHtmlOutput: (html) => { const o = { html, setTitle: () => o, addMetaTag: () => o }; return o; } },
+    ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/UJI/exec' }), getProjectTriggers: () => [], newTrigger: () => { const t = { timeBased: () => t, everyDays: () => t, atHour: () => t, inTimezone: () => t, create: () => t }; return t; } },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ setMimeType: () => ({ isi: s }) }) },
     Logger: { log: () => {} },
   };

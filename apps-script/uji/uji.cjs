@@ -12,7 +12,7 @@ const cek = (nama, kond, info) => { if (!kond) { gagal++; console.log('GAGAL:', 
 G.setup();
 G.setup(); // aman dijalankan ulang
 cek('tab dibuat', ['pegawai', 'absensi', 'transaksi_cuci', 'pengeluaran', 'config'].every((n) => sheets[n]));
-cek('config tidak dobel', sheets.config.getLastRow() === 19, sheets.config.getLastRow());
+cek('config tidak dobel', sheets.config.getLastRow() === 21, sheets.config.getLastRow());
 cek('contoh pegawai 2', sheets.pegawai.getLastRow() === 3);
 // set lokasi toko
 const cfgRows = sheets.config.data; cfgRows.find((r) => r[0] === 'lokasi_lat')[1] = '-5.1477'; cfgRows.find((r) => r[0] === 'lokasi_lng')[1] = '119.4327';
@@ -181,6 +181,50 @@ r = post({ action: 'catatCuci', token: tSiti, plat: 'DH 9 X', jenis: 'custom', h
 sheets.transaksi_cuci.data[2] = sheets.transaksi_cuci.data[2].map(() => '');
 r = post({ action: 'catatCuci', token: tSiti, plat: 'DH 10 X', jenis: 'full', foto: FOTO });
 cek('nomor antrian = terbesar + 1', r.nomor_antrian === 6, r);
+
+// ===== antrian cuci =====
+{
+  const h = () => sheets.transaksi_cuci.data[0];
+  const nilai = (nomor, k) => { const row = sheets.transaksi_cuci.data.find((x, i) => i > 0 && x[h().indexOf('nomor_antrian')] === nomor && x[h().indexOf('tanggal')]); return row && row[h().indexOf(k)]; };
+  // baris lama (sebelum fitur antrian) tidak ikut antrian
+  ['status_cuci', 'tempat', 'waktu_mulai'].forEach((k) => sheets.transaksi_cuci.data.slice(1).forEach((row) => { row[h().indexOf(k)] = ''; }));
+  let a = post({ action: 'antrian', token: tSiti }).antrian;
+  cek('antrian kosong: baris lama tidak ikut', a && a.tempat.length === 2 && a.tempat.every((t) => !t.mobil) && a.antri.length === 0 && a.menitCuci === 20, a);
+  const catat = (plat, warna) => post({ action: 'catatCuci', token: tSiti, plat, jenis: 'full', warna, foto: FOTO });
+  const m1 = catat('DH 21 A', 'merah'), m2 = catat('DH 22 A', 'hitam'), m3 = catat('DH 23 A', 'ungu'), m4 = catat('DH 24 A', 'biru');
+  cek('mobil pertama langsung ke tempat 1 & 2', m1.status_cuci === 'dicuci' && m1.tempat === 1 && m2.tempat === 2 && m1.warna === 'merah', { m1, m2 });
+  cek('mobil ke-3 antri, warna tak dikenal dikosongkan', m3.status_cuci === 'antri' && m3.tempat === 0 && m3.warna === '', m3);
+  a = post({ action: 'antrian', token: tSiti }).antrian;
+  cek('estimasi tunggu antrian', a.antri.length === 2 && a.antri[0].tungguMenit === 20 && a.antri[1].tungguMenit === 20 && a.antri[0].plat === 'DH 23 A', a.antri);
+  // publik: tanpa plat & id, lewat doGet
+  const pub = JSON.parse(G.doGet({ parameter: { p: 'data' } }).isi);
+  cek('data publik tanpa plat', pub.tempat[0].mobil.nomor === m1.nomor_antrian && !JSON.stringify(pub).includes('DH 2') && !('id' in pub.antri[0]), pub);
+  const hal = G.doGet({ parameter: { p: 'antrian' } });
+  cek('halaman pelanggan', /Ketuk nomor antrian Anda/.test(hal.html) && hal.html.includes('UJI/exec') && !hal.html.includes('__CFG__'), hal.html && hal.html.slice(0, 80));
+  cek('halaman tv', /"mode":"tv"/.test(G.doGet({ parameter: { p: 'tv' } }).html));
+  // selesai: mobil antri berikutnya masuk ke tempat yang kosong
+  const id1 = a.tempat[0].mobil.id;
+  let r = post({ action: 'selesaiCuci', token: tOwner, id: id1 });
+  cek('owner tidak menekan selesai', /bukan untuk/.test(r.error), r);
+  r = post({ action: 'selesaiCuci', token: tSiti, id: a.antri[0].id });
+  cek('mobil antri belum bisa selesai', /belum mulai/.test(r.error), r);
+  r = post({ action: 'selesaiCuci', token: tSiti, id: id1 });
+  cek('selesai: berikutnya masuk tempat 1', r.antrian.tempat[0].mobil.nomor === m3.nomor_antrian && r.antrian.siap.length === 1 && r.antrian.siap[0].nomor === m1.nomor_antrian && r.antrian.antri.length === 1, r.antrian);
+  cek('selesai tercatat di Sheets', nilai(m1.nomor_antrian, 'status_cuci') === 'selesai' && !!nilai(m1.nomor_antrian, 'waktu_selesai') && nilai(m1.nomor_antrian, 'selesai_oleh') === 'Siti' && nilai(m3.nomor_antrian, 'tempat') === 1, sheets.transaksi_cuci.data.slice(-4));
+  const r2 = post({ action: 'selesaiCuci', token: tSiti, id: id1 });
+  cek('selesai ditekan dua kali aman', !r2.error && r2.antrian.siap.length === 1, r2);
+  const pub2 = JSON.parse(G.doGet({ parameter: { p: 'data' } }).isi);
+  cek('cache publik dihapus setelah selesai', pub2.siap.length === 1, pub2);
+  r = post({ action: 'dashboard', token: tSiti });
+  cek('dashboard membawa antrian', r.antrian && r.antrian.tempat.length === 2 && r.transaksi.some((t) => t.warna === 'merah' && t.status_cuci === 'selesai'), r.antrian);
+  // jumlah tempat bisa diubah owner
+  sheets.config.data.push(['jumlah_tempat', '3', '']);
+  a = post({ action: 'antrian', token: tSiti }).antrian;
+  cek('jumlah tempat dari config', a.tempat.length === 3 && !a.tempat[2].mobil, a.tempat);
+  sheets.config.data.pop();
+  // kolom baru ditambahkan otomatis di Sheets lama
+  cek('kolom antrian ada', ['warna', 'status_cuci', 'tempat', 'waktu_mulai', 'waktu_selesai', 'selesai_oleh'].every((k) => h().includes(k)), h());
+}
 
 // error tak terduga tidak dikirim apa adanya ke aplikasi
 const asli = sheets.config.getRange;

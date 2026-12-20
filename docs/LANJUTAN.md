@@ -34,13 +34,23 @@ Catatan ini untuk melanjutkan pekerjaan di sesi berikutnya.
     (18 Des 2026): semua layar 1–12 disetujui**, aplikasi boleh diubah mengikuti mockup. Alur pegawai: 1 Masuk → 2 Absen → 3 Beranda → 4 Foto mobil → 11 Isi data
     → 5 Nomor antrian → 12 Antrian. Ukuran huruf: 13 / 16 / 24, ditambah satu angka utama per layar.
 
-## Rencana teknis (semua mockup disetujui, siap dikerjakan)
-0. Ubah layar aplikasi 1–7 mengikuti mockup ringkas.
-1. Sheet `transaksi_cuci` mendapat kolom `warna`, `waktu_mulai`, `waktu_selesai`, dan `kode_tempat`.
-2. Aksi baru di `AKSI` (Code.gs) dan di `api.ts`: `selesaiCuci`. Ubah keduanya, lalu jalankan `npm run uji:backend`.
-3. Halaman publik `doGet?p=antrian` (HtmlService) yang hanya menampilkan nomor, warna, dan status, diperbarui tiap 30 detik.
-4. Tebak warna mobil dari foto, dihitung di HP lewat canvas.
-5. Perubahan Code.gs perlu login Google pemilik lagi supaya deployment yang lama bisa diperbarui.
+## Fitur antrian & progres cuci (selesai di kode, menunggu Code.gs ditempel)
+- Layar 1–7 sudah memakai gaya ringkas (APK 1.1.0 → 1.2.0).
+- `transaksi_cuci` mendapat kolom `warna`, `status_cuci` (antri/dicuci/selesai), `tempat`, `waktu_mulai`,
+  `waktu_selesai`, `selesai_oleh`. Kolom ini ditambahkan otomatis saat mobil pertama dicatat; tidak perlu `setup`.
+  Baris lama tanpa `status_cuci` tidak ikut antrian.
+- Mobil baru langsung masuk tempat yang kosong; kalau penuh, antri. Pegawai menekan **Selesai** di layar Antrian,
+  lalu mobil antri berikutnya otomatis masuk ke tempat itu.
+- Aksi baru: `antrian`, `selesaiCuci`; `dashboard` dan `catatCuci` membawa data antrian/warna.
+- Halaman publik di URL Web App yang sama: `?p=antrian` (HP pelanggan, lewat QR poster) dan `?p=tv` (papan TV).
+  Hanya nomor, warna, dan perkiraan waktu; tanpa plat. Datanya dari `?p=data`, disimpan di cache 15 detik.
+- Config baru (opsional, punya nilai bawaan): `jumlah_tempat` (2), `menit_cuci` (20). Muncul di tab config
+  setelah `setup` dijalankan lagi.
+- Warna mobil ditebak dari foto di HP (canvas), pegawai bisa menggantinya. Uji: `npm run uji:warna`.
+- Owner: kartu "Layar pelanggan" di Rekap toko untuk membagikan poster QR dan membuka papan TV.
+- **Menunggu pemilik:** tempel `apps-script/Code.gs` dari `main`, lalu Deploy → Manage deployments → edit
+  deployment yang ada → Version: New version → Deploy (URL tetap). APK lama tetap jalan dengan Code.gs baru,
+  dan APK baru tetap jalan dengan Code.gs lama (fitur antrian disembunyikan).
 
 ## Backend Apps Script (status 18 Des 2026, malam)
 - `apps-script/Code.gs` dari `main` (commit 9c5c813) sudah terpasang. Pemilik menempelnya sendiri dan memperbarui

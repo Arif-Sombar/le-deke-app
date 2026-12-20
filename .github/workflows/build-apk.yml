@@ -28,7 +28,7 @@ jobs:
         run: npm ci
 
       - name: Uji logika backend (Apps Script, disimulasikan) dan pembaca plat
-        run: npm run uji:backend && npm run uji:plat
+        run: npm run uji:backend && npm run uji:plat && npm run uji:warna
 
       - name: Build aplikasi web
         env:

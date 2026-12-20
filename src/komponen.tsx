@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { infoWarna } from './lib/warna';
 
 export const gayaInput: CSSProperties = {
   height: 48,
@@ -277,4 +278,19 @@ export function LabelStatus({ jenis, children, onClick }: { jenis: 'success' | '
   );
   const gaya: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 36, padding: '0 14px', borderRadius: 99, fontSize: 13, fontWeight: 700, color: `var(--${jenis})`, background: `var(--${jenis}-bg)` };
   return onClick ? <button type="button" onClick={onClick} style={gaya}>{isi}</button> : <span style={gaya}>{isi}</span>;
+}
+
+/** Ikon mobil sesuai warna mobil (abu muda kalau warnanya belum diketahui). */
+export function IkonMobil({ warna, lebar = 64 }: { warna?: string | null; lebar?: number }) {
+  const w = infoWarna(warna);
+  return (
+    <svg role="img" aria-label={w ? `Mobil ${w.label.toLowerCase()}` : 'Mobil'} width={lebar} height={Math.round((lebar * 30) / 64)} viewBox="0 0 64 30" style={{ display: 'block', flexShrink: 0 }}>
+      <path d="M3 21.5v-4.2c0-1.6 1-2.8 2.6-3.2l9.4-2.4 7.2-6.1c1.2-1 2.6-1.6 4.2-1.6h13.8c1.9 0 3.6.7 5 2l6.3 5.6 5.6 1.4c1.7.4 2.9 1.9 2.9 3.6v4.9c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2z" fill={w?.hex ?? '#D9D5CB'} stroke="rgba(0,0,0,.28)" strokeWidth={1} />
+      <path d="M17.5 12.2l6.2-5.1c.8-.6 1.7-1 2.7-1h5.6v6.1zM35 12.2V6.1h5c1.2 0 2.3.4 3.2 1.2l5.3 4.9z" fill="#CFE3F5" />
+      <rect x="57.4" y="15.6" width="3.2" height="2" rx="1" fill="#FFE29A" />
+      <rect x="3.6" y="15.8" width="2.4" height="2" rx="1" fill="#E5484D" />
+      <circle cx="16" cy="23.5" r="5" fill="#26221D" /><circle cx="16" cy="23.5" r="2" fill="#C9C4B8" />
+      <circle cx="48" cy="23.5" r="5" fill="#26221D" /><circle cx="48" cy="23.5" r="2" fill="#C9C4B8" />
+    </svg>
+  );
 }
