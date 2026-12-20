@@ -273,5 +273,21 @@ const sisa = sheets.transaksi_cuci.data.slice(1).map((row) => row[hT.indexOf('fo
 const terbuang = Object.values(drive).filter((f) => f.trashed).length - sebelumBuang;
 cek('foto lama dihapus, baris tanpa tanggal dibiarkan', sisa.length === 1 && sisa[0] === tanpaTgl[hT.indexOf('foto_url')] && terbuang === adaFoto - 1, { sisa, terbuang, adaFoto });
 
+// pindahkan data ujicoba sebelum dipakai sungguhan
+{
+  const n = (t) => sheets[t].getLastRow() - 1;
+  const sebelum = { a: n('absensi'), t: n('transaksi_cuci'), p: n('pengeluaran'), peg: n('pegawai'), cfg: n('config') };
+  G.pindahkanDataUjicoba();
+  const ok1 = n('absensi') === 0 && n('transaksi_cuci') === 0 && n('pengeluaran') === 0 && n('pegawai') === sebelum.peg && n('config') === sebelum.cfg;
+  const ok2 = n('arsip_ujicoba_absensi') === sebelum.a && n('arsip_ujicoba_transaksi_cuci') === sebelum.t && n('arsip_ujicoba_pengeluaran') === sebelum.p;
+  cek('data ujicoba dipindah ke arsip, pegawai & config utuh', ok1 && ok2 && sheets.arsip_ujicoba_transaksi_cuci.data[0][0] === 'id', { sebelum });
+  G.pindahkanDataUjicoba();
+  cek('jalankan ulang aman', n('arsip_ujicoba_transaksi_cuci') === sebelum.t);
+  const tOw = post({ action: 'login', username: 'budi', pin: '1234' }).token;
+  const rr = post({ action: 'checkin', token: tOw, lat: -5.1478, lng: 119.4328, foto: FOTO, ...LOK });
+  const rc = post({ action: 'catatCuci', token: tOw, plat: 'DH 1 BARU', jenis: 'full', foto: FOTO });
+  cek('setelah dipindah: nomor antrian mulai dari 1', rr.ok && rc.nomor_antrian === 1 && rc.tempat === 1, { rr, rc });
+}
+
 console.log(gagal ? `\n${gagal} uji GAGAL` : '\nSemua uji lulus');
 process.exit(gagal ? 1 : 0);

@@ -13,6 +13,7 @@ function buatBackend(pathKode) {
       getMaxRows: () => sh.maxRows,
       insertRowsAfter(_, n) { sh.maxRows += n; },
       setFrozenRows() {},
+      deleteRows(awal, n) { sh.data.splice(awal - 1, n); },
       appendRow(r) { sh.data[sh.getLastRow()] = r.slice(); },
       getRange(r, c, nr = 1, nc = 1) {
         const rng = {
@@ -106,7 +107,7 @@ function buatBackend(pathKode) {
   }
 
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(pathKode, 'utf8') + '\nthis.__t={setup,doPost,doGet,bersihkanFoto,tutupAksesFotoLama,__drive:DriveApp};', ctx);
+  vm.runInContext(fs.readFileSync(pathKode, 'utf8') + '\nthis.__t={setup,doPost,doGet,bersihkanFoto,tutupAksesFotoLama,pindahkanDataUjicoba,__drive:DriveApp};', ctx);
   const G = ctx.__t;
   const post = (body) => JSON.parse(G.doPost({ postData: { contents: JSON.stringify(body) } }).isi);
   return { G, post, sheets, drive };

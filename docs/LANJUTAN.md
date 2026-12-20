@@ -48,6 +48,8 @@ Catatan ini untuk melanjutkan pekerjaan di sesi berikutnya.
   setelah `setup` dijalankan lagi.
 - Warna mobil ditebak dari foto di HP (canvas), pegawai bisa menggantinya. Uji: `npm run uji:warna`.
 - Owner: kartu "Layar pelanggan" di Rekap toko untuk membagikan poster QR dan membuka papan TV.
+- Fungsi `pindahkanDataUjicoba` (dijalankan manual dari editor) memindah semua baris absensi/transaksi/pengeluaran
+  ke tab `arsip_ujicoba_*` sebelum pemakaian sungguhan. Urutan lengkap ujicoba: [UJICOBA.md](UJICOBA.md).
 - **Menunggu pemilik:** tempel `apps-script/Code.gs` dari `main`, lalu Deploy → Manage deployments → edit
   deployment yang ada → Version: New version → Deploy (URL tetap). APK lama tetap jalan dengan Code.gs baru,
   dan APK baru tetap jalan dengan Code.gs lama (fitur antrian disembunyikan).

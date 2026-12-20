@@ -1110,6 +1110,37 @@ function diFolderFoto_(file, indukId) {
   return false;
 }
 
+// Jalankan sekali dari editor Apps Script SEBELUM aplikasi dipakai sungguhan (mis. malam 31 Desember).
+// Semua baris di tab absensi, transaksi_cuci, dan pengeluaran DIPINDAH (tidak dihapus) ke tab
+// arsip_ujicoba_<nama>, supaya upah, saldo kas, dan pajak mulai dari nol. Tab pegawai dan config tidak disentuh.
+// Aman dijalankan ulang: baris baru ditambahkan di bawah arsip yang sudah ada.
+function pindahkanDataUjicoba() {
+  kunci_(function () {
+    ['absensi', 'transaksi_cuci', 'pengeluaran'].forEach(function (nama) {
+      const sh = sheet_(nama);
+      const h = pastikanKolom_(nama, sh);
+      const n = sh.getLastRow() - 1;
+      if (n < 1) {
+        Logger.log(nama + ': kosong, tidak ada yang dipindah.');
+        return;
+      }
+      const isi = sh.getRange(2, 1, n, h.length).getValues();
+      const namaArsip = 'arsip_ujicoba_' + nama;
+      let arsip = ss_().getSheetByName(namaArsip);
+      if (!arsip) {
+        arsip = ss_().insertSheet(namaArsip);
+        arsip.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold');
+        arsip.setFrozenRows(1);
+      }
+      arsip.getRange(arsip.getLastRow() + 1, 1, n, h.length).setValues(isi);
+      sh.deleteRows(2, n);
+      Logger.log(nama + ': ' + n + ' baris dipindah ke tab ' + namaArsip + '.');
+    });
+  });
+  hapusCacheAntrian_();
+  Logger.log('Selesai. Data ujicoba ada di tab arsip_ujicoba_*. Tab itu boleh dihapus kapan saja.');
+}
+
 // Jalankan sekali dari editor Apps Script untuk mencabut akses "siapa saja yang punya link"
 // dari foto lama (versi sebelumnya membagikan foto ke publik). Kalau berhenti karena batas
 // waktu, jalankan lagi sampai log menulis "selesai".
