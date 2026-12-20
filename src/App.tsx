@@ -75,7 +75,8 @@ export default function App() {
     const h = CapApp.addListener('backButton', () => {
       if (!window.dispatchEvent(new Event(EVENT_KEMBALI, { cancelable: true }))) return;
       const n = layarRef.current.nama;
-      if (n === 'cuci' || n === 'belanja' || n === 'berhasil' || n === 'antrian') setLayar({ nama: 'dashboard' });
+      if (n === 'antrian' && ambilSesi()?.peran === 'owner') setLayar({ nama: 'admin' });
+      else if (n === 'cuci' || n === 'belanja' || n === 'berhasil' || n === 'antrian') setLayar({ nama: 'dashboard' });
       else void CapApp.exitApp();
     });
     return () => {
@@ -124,7 +125,7 @@ export default function App() {
   switch (layar.nama) {
     case 'checkin': return <Checkin {...props} />;
     case 'dashboard': return <Dashboard {...props} />;
-    case 'cuci': return <Cuci {...props} />;
+    case 'cuci': return <Cuci {...props} nomorBerikut={layar.nomorBerikut} />;
     case 'berhasil': return <Berhasil {...props} hasil={layar.hasil} />;
     case 'belanja': return <Belanja {...props} />;
     case 'antrian': return <Antrian {...props} />;

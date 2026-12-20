@@ -6,7 +6,7 @@ import type { PropsLayar } from '../navigasi';
 
 const MUAT_ULANG_DETIK = 30;
 
-export default function Antrian({ pindah }: PropsLayar) {
+export default function Antrian({ sesi, pindah }: PropsLayar) {
   const [data, setData] = useState<DataAntrian | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [memuat, setMemuat] = useState(false);
@@ -60,7 +60,7 @@ export default function Antrian({ pindah }: PropsLayar) {
   return (
     <Halaman>
       <KepalaLayar
-        kembali={() => pindah({ nama: 'dashboard' })} judul="Antrian"
+        kembali={() => pindah({ nama: sesi.peran === 'owner' ? 'admin' : 'dashboard' })} judul="Antrian"
         kanan={<TombolTeks disabled={memuat} onClick={() => void muat()}>{memuat ? 'Memuat...' : 'Muat ulang'}</TombolTeks>}
       />
       <KotakError pesan={error} />

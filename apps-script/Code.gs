@@ -78,6 +78,7 @@ const CONFIG_AWAL = [
   ['pajak_tarif_persen', '0.5', 'Tarif PPh Final UMKM, persen dari omzet kotor.'],
   ['pajak_bebas_omzet', '500000000', 'Omzet setahun yang tidak dikenai pajak (wajib pajak orang pribadi).'],
   ['omzet_luar_aplikasi', '', 'Omzet yang tidak tercatat di aplikasi (mis. sebelum aplikasi dipakai), per bulan. Contoh: 2026-01=12000000, 2026-02=15000000'],
+  ['jam_tutup', '17:00', 'Jam tutup (WITA). Pegawai yang lupa menekan Pulang dianggap pulang jam ini, atau setelah mobil terakhir kalau masih ada mobil sesudahnya. Kosongkan untuk mematikan.'],
   ['jumlah_tempat', '2', 'Jumlah tempat cuci yang dipakai bersamaan.'],
   ['menit_cuci', '20', 'Perkiraan lama cuci satu mobil (menit) untuk halaman antrian. Setelah ada 3 mobil selesai hari itu, dipakai rata-rata hari itu.'],
   ['umur_foto_hari', '60', 'Foto lebih tua dari ini dihapus otomatis (datanya tetap).'],
@@ -426,7 +427,7 @@ function aksiAntrian(req, cfg) {
 }
 
 function aksiSelesaiCuci(req, cfg) {
-  const sesi = sesi_(req, 'pegawai');
+  const sesi = sesi_(req); // pegawai, atau owner kalau pegawai lupa menekan
   const id = String(req.id || '');
   const tanggal = hariIni_();
   const daftar = kunci_(function () {
@@ -622,7 +623,7 @@ function aksiDashboard(req, cfg) {
     antrian: dataAntrian_(trx, cfg, true),
     tanggal: tanggal,
     saya: sesi.username,
-    absensi: absensiTanggal_(tanggal),
+    absensi: absensiTanggal_(tanggal, cfg, trx),
     transaksi: trx.map(barisTrx_).sort(urutWaktuTurun_('waktu_masuk')).map(function (t) {
       return {
         id: t.id, nomor_antrian: t.nomor_antrian, plat_nomor: t.plat_nomor, jenis_layanan: t.jenis_layanan,
@@ -635,7 +636,7 @@ function aksiDashboard(req, cfg) {
   };
 }
 
-function aksiAdmin(req) {
+function aksiAdmin(req, cfg) {
   sesi_(req, 'owner');
   const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(String(req.tanggal || '')) ? req.tanggal : hariIni_();
 
@@ -649,13 +650,14 @@ function aksiAdmin(req) {
 
   // Saldo dihitung dari dua kolom saja, bukan seluruh isi tab, supaya tetap cepat walau data bertahun-tahun
   const saldoKas = jumlahKolom_('transaksi_cuci', 'bagian_kas') - jumlahKolom_('pengeluaran', 'nominal');
+  const trx = bacaTanggal_('transaksi_cuci', tanggal);
 
   return {
     tanggal: tanggal,
     hariIni: hariIni_(),
     pegawai: pegawai,
-    absensi: absensiTanggal_(tanggal),
-    transaksi: transaksiTanggal_(tanggal),
+    absensi: absensiTanggal_(tanggal, cfg, trx),
+    transaksi: trx.map(barisTrx_).sort(urutWaktuTurun_('waktu_masuk')),
     belanja: belanjaTanggal_(tanggal),
     saldoKas: saldoKas,
   };
@@ -965,10 +967,15 @@ function absenSaya_(tanggal, username) {
   })[0] || null;
 }
 
-function absensiTanggal_(tanggal) {
+// cfg dan trx (baris transaksi_cuci tanggal itu) dipakai untuk pulang otomatis
+function absensiTanggal_(tanggal, cfg, trx) {
+  const tutup = jamPulangOtomatis_(tanggal, cfg, trx);
   return bacaTanggal_('absensi', tanggal)
     .map(function (a) {
+      const masuk = waktuMs_(a.waktu_checkin);
+      const otomatis = tutup && masuk && masuk < tutup && !waktuTeks_(a.waktu_checkout) ? new Date(tutup).toISOString() : null;
       return {
+        pulang_otomatis: otomatis,
         username: String(a.username).toLowerCase(),
         nama: a.nama,
         waktu_checkin: waktuTeks_(a.waktu_checkin),
@@ -980,10 +987,24 @@ function absensiTanggal_(tanggal) {
     });
 }
 
-function transaksiTanggal_(tanggal) {
-  return bacaTanggal_('transaksi_cuci', tanggal)
-    .map(barisTrx_)
-    .sort(urutWaktuTurun_('waktu_masuk'));
+// Jam pulang bagi pegawai yang lupa menekan Pulang: jam_tutup, atau 1 menit setelah mobil terakhir kalau
+// masih ada mobil sesudah jam tutup (lembur tetap terbagi). Null kalau jam itu belum lewat atau fitur dimatikan.
+// Tidak ditulis ke Sheets: dihitung setiap kali dibaca, jadi mengubah jam_tutup langsung berlaku.
+// "17:00" / "17.00" / nilai jam dari Sheets ("Sat Dec 30 1899 17:00:00 ...") -> [_, '17', '00'], atau null
+function jamTutupCfg_(cfg) {
+  const m = /(\d{1,2})[:.](\d{2})/.exec(String((cfg && cfg.jam_tutup) || ''));
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+  return [m[0], ('0' + m[1]).slice(-2), m[2]];
+}
+
+function jamPulangOtomatis_(tanggal, cfg, trx) {
+  const m = jamTutupCfg_(cfg);
+  if (!m) return null;
+  const tutup = new Date(tanggal + 'T' + m[1] + ':' + m[2] + ':00+08:00').getTime(); // WITA = UTC+8
+  if (isNaN(tutup)) return null;
+  const mobilTerakhir = (trx || []).reduce(function (x, t) { return Math.max(x, waktuMs_(t.waktu_masuk)); }, 0);
+  const akhir = Math.max(tutup, mobilTerakhir ? mobilTerakhir + 60000 : 0);
+  return Date.now() >= akhir ? akhir : null;
 }
 
 function belanjaTanggal_(tanggal) {
@@ -1079,6 +1100,7 @@ function pengaturanPublik_(cfg) {
     versiMinimal: Number(cfg.versi_minimal) || 0,
     linkApk: cfg.link_apk || '',
     bagi: { pegawai: BAGI.pegawai, owner: BAGI.owner, kas: BAGI.kas },
+    jamTutup: jamTutupCfg_(cfg) ? jamTutupCfg_(cfg)[1] + ':' + jamTutupCfg_(cfg)[2] : '',
   };
 }
 
@@ -1337,6 +1359,7 @@ function halamanAntrian_(mode) {
 const HTML_ANTRIAN = `<!doctype html>
 <html lang="id"><head><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.5.2/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:#F7F5F0;color:#221D17}
@@ -1377,7 +1400,8 @@ body.tv{background:#0E1838;color:#fff;overflow:hidden}
 .tv .berikut b{font-size:6vw;font-weight:800;line-height:1}
 .tv .baris{display:flex;align-items:center;gap:1.5vw;font-size:3.4vw;font-weight:800;padding:.6vw 2vw}
 .tv .siapTv{font-size:3.4vw;font-weight:800;color:#4ADE80;letter-spacing:.02em}
-.tv .catatan{margin-top:auto;font-size:1.4vw;opacity:.6}
+.tv .catatan{margin-top:auto;font-size:1.4vw;display:flex;align-items:center;gap:1.2vw}.tv .catatan span{opacity:.7}
+.tv .qr{background:#fff;border-radius:.8vw;padding:.5vw;width:8vw;height:8vw;flex-shrink:0}.tv .qr svg{display:block;width:100%;height:100%}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -1458,8 +1482,19 @@ function gambarTv(){
     d.antri.slice(1, 5).forEach(function (m) { h += '<div class="baris">' + dua(m.nomor) + mobil(m.warna, Math.round(window.innerWidth * 0.045)) + '</div>'; });
   } else h += '<div style="font-size:2vw;opacity:.6">Tidak ada antrian</div>';
   if (d.siap.length) h += '<div class="label" style="color:#4ADE80;opacity:1">Siap diambil</div><div class="siapTv">' + d.siap.slice(-6).map(function (m) { return dua(m.nomor); }).join(' ') + '</div>';
-  h += '<div class="catatan">' + (galat ? 'Koneksi terputus, mencoba lagi...' : 'Pantau antrian di HP: pindai QR di ruang tunggu') + '</div></div></div>';
+  var qr = qrSvg(C.url + '?p=antrian');
+  h += '<div class="catatan">' + (qr ? '<div class="qr">' + qr + '</div>' : '') + '<span>' + (galat ? 'Koneksi terputus, mencoba lagi...' : qr ? 'Pantau di HP' : 'Pantau antrian di HP: pindai QR di ruang tunggu') + '</span></div></div></div>';
   document.getElementById('app').innerHTML = h;
+}
+// QR halaman pelanggan (pustaka dari CDN; kalau gagal dimuat, papan tetap jalan tanpa QR)
+function qrSvg(teks){
+  if (typeof qrcode !== 'function') return '';
+  try {
+    var q = qrcode(0, 'M'); q.addData(teks); q.make();
+    var n = q.getModuleCount(), d = '';
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + c + ' ' + r + 'h1v1h-1z';
+    return '<svg viewBox="0 0 ' + n + ' ' + n + '" shape-rendering="crispEdges" aria-label="QR halaman antrian"><path d="' + d + '" fill="#0E1838"/></svg>';
+  } catch (e) { return ''; }
 }
 function gambar(){ C.mode === 'tv' ? gambarTv() : gambarHp(); }
 function muat(){

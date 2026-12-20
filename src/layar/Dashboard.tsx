@@ -21,7 +21,7 @@ function hariSingkat(tanggal: string): string {
   return new Date(`${tanggal}T00:00:00Z`).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
 
-export default function Dashboard({ sesi, pindah, keluar }: PropsLayar) {
+export default function Dashboard({ sesi, pengaturan, pindah, keluar }: PropsLayar) {
   const [data, setData] = useState<DataDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [memuat, setMemuat] = useState(false);
@@ -151,11 +151,11 @@ export default function Dashboard({ sesi, pindah, keluar }: PropsLayar) {
       )}
 
       <div className="flex flex-col gap-3" style={{ marginTop: 'auto', paddingTop: 8 }}>
-        {!sudahPulang && <TombolBesar jenis="sukses" onClick={() => pindah({ nama: 'cuci' })}>+ Catat mobil</TombolBesar>}
+        {!sudahPulang && <TombolBesar jenis="sukses" onClick={() => pindah({ nama: 'cuci', nomorBerikut: data.transaksi.reduce((m, t) => Math.max(m, Number(t.nomor_antrian) || 0), 0) + 1 })}>+ Catat mobil</TombolBesar>}
         <TombolBesar jenis="kedua" onClick={() => pindah({ nama: 'belanja' })}>+ Catat belanja</TombolBesar>
         {!sudahPulang ? (
           <button type="button" disabled={pulangPending} onClick={() => void pulang()} style={{ minHeight: 44, fontSize: 13, fontWeight: 700, color: 'var(--text2)' }}>
-            {pulangPending ? 'Menyimpan...' : 'Saya pulang'}
+            {pulangPending ? 'Menyimpan...' : pengaturan.jamTutup ? `Saya pulang · otomatis ${pengaturan.jamTutup}` : 'Saya pulang'}
           </button>
         ) : (
           <div style={{ textAlign: 'center', fontSize: 13, color: 'var(--text2)', padding: '12px 0' }}>Anda sudah tercatat pulang hari ini.</div>

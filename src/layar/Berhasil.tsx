@@ -26,7 +26,7 @@ export default function Berhasil({ hasil, pindah }: PropsLayar & { hasil: HasilC
         )}
       </div>
       <div className="flex flex-col gap-3">
-        <TombolBesar jenis="sukses" onClick={() => pindah({ nama: 'cuci' })}>Catat mobil berikutnya</TombolBesar>
+        <TombolBesar jenis="sukses" onClick={() => pindah({ nama: 'cuci', nomorBerikut: hasil.nomor_antrian + 1 })}>Catat mobil berikutnya</TombolBesar>
         {adaAntrian
           ? <TombolBesar jenis="kedua" onClick={() => pindah({ nama: 'antrian' })}>Lihat antrian</TombolBesar>
           : <TombolBesar jenis="kedua" onClick={() => pindah({ nama: 'dashboard' })}>Kembali ke beranda</TombolBesar>}

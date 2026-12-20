@@ -8,7 +8,7 @@ Urutan kerja dari ujicoba sampai aplikasi dipakai sungguhan mulai 1 Januari.
 2. **Perbarui deployment yang sudah ada.** Pilih Deploy → Manage deployments → ikon pensil → Version: *New version* → Deploy.
    Jangan pilih "New deployment", karena URL-nya akan berubah.
 3. **Jalankan `setup` sekali.** Pilih fungsi `setup` di editor lalu klik Run. Langkah ini memunculkan pengaturan
-   `jumlah_tempat` dan `menit_cuci` di tab config.
+   `jam_tutup` (17:00), `jumlah_tempat` (2), dan `menit_cuci` (20) di tab config. Ubah kalau perlu.
 4. **Cek hasilnya.** Buka `URL_WEB_APP?p=antrian` di browser. Harus muncul halaman "Pantau antrian Anda".
 5. **Buat kunci APK dan isi 5 GitHub Secrets.** Ikuti [SETUP.md](SETUP.md) langkah 4–5. Simpan cadangan kunci di Drive pribadi.
 6. **Buat APK.** Buka GitHub → Actions → Build APK → Run workflow (branch `main`). Setelah selesai, unduh
@@ -32,6 +32,8 @@ Pasang APK di HP owner dan HP pegawai yang ikut ujicoba (lihat SETUP.md, "Memasa
 | Catat belanja | Masuk ke saldo kas di Rekap owner |
 | Rekap owner | Pemasukan, bagi hasil, pegawai hadir, mobil, belanja |
 | "Saya pulang" | Tidak bisa catat mobil lagi hari itu |
+| Lupa "Saya pulang" | Di Rekap tertulis "pulang 17:00 (otomatis)" setelah jam tutup |
+| Owner: Rekap → "Lihat antrian & tombol Selesai" | Owner bisa menekan Selesai kalau pegawai lupa |
 
 Catat semua yang terasa salah atau membingungkan, lalu kirim ke chat. Sebutkan juga plat atau warna yang salah terbaca.
 

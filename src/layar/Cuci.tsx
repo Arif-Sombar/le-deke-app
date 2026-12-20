@@ -3,11 +3,12 @@ import { panggil, pesanError } from '../lib/api';
 import { bacaPlat } from '../lib/bacaPlat';
 import { ambilFoto } from '../lib/foto';
 import { JENIS_LAYANAN, rupiah, type JenisLayanan } from '../lib/harga';
+import { nomorDua } from '../lib/antrian';
 import { WARNA, infoWarna, tebakWarnaDariFoto, type KunciWarna } from '../lib/warna';
 import { AreaFoto, Halaman, JudulLangkah, KepalaLayar, KotakError, LabelStatus, PetunjukKurang, TombolUtama, gayaInputBesar } from '../komponen';
 import type { HasilCuci, PropsLayar } from '../navigasi';
 
-export default function Cuci({ pengaturan, pindah }: PropsLayar) {
+export default function Cuci({ pengaturan, pindah, nomorBerikut }: PropsLayar & { nomorBerikut?: number }) {
   // Satu ID per form: kalau tombol Simpan ditekan lagi setelah koneksi putus, server tidak mencatat dua kali
   const [idKirim] = useState(() => crypto.randomUUID());
   const [plat, setPlatState] = useState('');
@@ -98,6 +99,8 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
   ].filter(Boolean) as string[];
 
   const kembali = () => pindah({ nama: 'dashboard' });
+  // Perkiraan nomor antrian; nomor pastinya dari server setelah disimpan
+  const nomor = nomorBerikut ? <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text2)' }}>No. {nomorDua(nomorBerikut)}</span> : undefined;
   const hargaTampil = jenis === '' ? null
     : jenis === 'custom' ? (hargaKhusus > 0 ? hargaKhusus : null)
     : jenis === 'gratis' ? 0 : pengaturan.harga[jenis];
@@ -106,7 +109,7 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
   if (!foto) {
     return (
       <Halaman>
-        <KepalaLayar kembali={kembali} judul="Mobil masuk" />
+        <KepalaLayar kembali={kembali} judul="Mobil masuk" kanan={nomor} />
         <AreaFoto foto={null} onClick={() => void foto_()} judul="Foto mobil" sub="Plat harus kelihatan" />
         <div style={{ fontSize: 13, color: 'var(--text2)', textAlign: 'center' }}>Plat terisi otomatis dari foto</div>
         <KotakError pesan={error} />
@@ -117,7 +120,7 @@ export default function Cuci({ pengaturan, pindah }: PropsLayar) {
 
   return (
     <Halaman>
-      <KepalaLayar kembali={kembali} judul="Mobil masuk" />
+      <KepalaLayar kembali={kembali} judul="Mobil masuk" kanan={nomor} />
       <AreaFoto foto={foto} onClick={() => void foto_()} judul="Foto mobil" sub="Plat harus kelihatan" isi={false} tinggi={150} />
 
       <div className="flex flex-col gap-2">

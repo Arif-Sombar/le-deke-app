@@ -45,7 +45,8 @@ Catatan ini untuk melanjutkan pekerjaan di sesi berikutnya.
 - Aksi baru: `antrian`, `selesaiCuci`; `dashboard` dan `catatCuci` membawa data antrian/warna.
 - Halaman publik di URL Web App yang sama: `?p=antrian` (HP pelanggan, lewat QR poster) dan `?p=tv` (papan TV).
   Hanya nomor, warna, dan perkiraan waktu; tanpa plat. Datanya dari `?p=data`, disimpan di cache 15 detik.
-- Config baru (opsional, punya nilai bawaan): `jumlah_tempat` (2), `menit_cuci` (20). Muncul di tab config
+- Config baru (opsional, punya nilai bawaan): `jam_tutup` (17:00, pulang otomatis dihitung saat dibaca, tidak ditulis ke Sheets),
+  `jumlah_tempat` (2), `menit_cuci` (20). Owner juga boleh menekan Selesai (Rekap → Lihat antrian). Muncul di tab config
   setelah `setup` dijalankan lagi.
 - Warna mobil ditebak dari foto di HP (canvas), pegawai bisa menggantinya. Uji: `npm run uji:warna`.
 - Owner: kartu "Layar pelanggan" di Rekap toko untuk membagikan poster QR dan membuka papan TV.

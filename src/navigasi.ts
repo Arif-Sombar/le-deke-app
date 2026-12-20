@@ -15,7 +15,7 @@ export type Layar =
   | { nama: 'login'; pesan?: string }
   | { nama: 'checkin' }
   | { nama: 'dashboard' }
-  | { nama: 'cuci' }
+  | { nama: 'cuci'; nomorBerikut?: number }
   | { nama: 'berhasil'; hasil: HasilCuci }
   | { nama: 'belanja' }
   | { nama: 'antrian' }

@@ -12,7 +12,7 @@ const cek = (nama, kond, info) => { if (!kond) { gagal++; console.log('GAGAL:', 
 G.setup();
 G.setup(); // aman dijalankan ulang
 cek('tab dibuat', ['pegawai', 'absensi', 'transaksi_cuci', 'pengeluaran', 'config'].every((n) => sheets[n]));
-cek('config tidak dobel', sheets.config.getLastRow() === 21, sheets.config.getLastRow());
+cek('config tidak dobel', sheets.config.getLastRow() === 22, sheets.config.getLastRow());
 cek('contoh pegawai 2', sheets.pegawai.getLastRow() === 3);
 // set lokasi toko
 const cfgRows = sheets.config.data; cfgRows.find((r) => r[0] === 'lokasi_lat')[1] = '-5.1477'; cfgRows.find((r) => r[0] === 'lokasi_lng')[1] = '119.4327';
@@ -204,15 +204,13 @@ cek('nomor antrian = terbesar + 1', r.nomor_antrian === 6, r);
   cek('halaman tv', /"mode":"tv"/.test(G.doGet({ parameter: { p: 'tv' } }).html));
   // selesai: mobil antri berikutnya masuk ke tempat yang kosong
   const id1 = a.tempat[0].mobil.id;
-  let r = post({ action: 'selesaiCuci', token: tOwner, id: id1 });
-  cek('owner tidak menekan selesai', /bukan untuk/.test(r.error), r);
-  r = post({ action: 'selesaiCuci', token: tSiti, id: a.antri[0].id });
+  let r = post({ action: 'selesaiCuci', token: tSiti, id: a.antri[0].id });
   cek('mobil antri belum bisa selesai', /belum mulai/.test(r.error), r);
   r = post({ action: 'selesaiCuci', token: tSiti, id: id1 });
   cek('selesai: berikutnya masuk tempat 1', r.antrian.tempat[0].mobil.nomor === m3.nomor_antrian && r.antrian.siap.length === 1 && r.antrian.siap[0].nomor === m1.nomor_antrian && r.antrian.antri.length === 1, r.antrian);
   cek('selesai tercatat di Sheets', nilai(m1.nomor_antrian, 'status_cuci') === 'selesai' && !!nilai(m1.nomor_antrian, 'waktu_selesai') && nilai(m1.nomor_antrian, 'selesai_oleh') === 'Siti' && nilai(m3.nomor_antrian, 'tempat') === 1, sheets.transaksi_cuci.data.slice(-4));
-  const r2 = post({ action: 'selesaiCuci', token: tSiti, id: id1 });
-  cek('selesai ditekan dua kali aman', !r2.error && r2.antrian.siap.length === 1, r2);
+  const r2 = post({ action: 'selesaiCuci', token: tOwner, id: id1 });
+  cek('selesai ditekan dua kali (oleh owner) aman', !r2.error && r2.antrian.siap.length === 1, r2);
   const pub2 = JSON.parse(G.doGet({ parameter: { p: 'data' } }).isi);
   cek('cache publik dihapus setelah selesai', pub2.siap.length === 1, pub2);
   r = post({ action: 'dashboard', token: tSiti });
@@ -228,6 +226,36 @@ cek('nomor antrian = terbesar + 1', r.nomor_antrian === 6, r);
   sheets.config.data.pop();
   // kolom baru ditambahkan otomatis di Sheets lama
   cek('kolom antrian ada', ['warna', 'status_cuci', 'tempat', 'waktu_mulai', 'waktu_selesai', 'selesai_oleh'].every((k) => h().includes(k)), h());
+}
+
+// ===== pulang otomatis pada jam_tutup =====
+{
+  const tgl = '2026-01-05';
+  const hA = sheets.absensi.data[0], hT = sheets.transaksi_cuci.data[0];
+  const absen = (u, masuk, keluar) => { const row = hA.map(() => ''); row[hA.indexOf('tanggal')] = tgl; row[hA.indexOf('username')] = u; row[hA.indexOf('nama')] = u; row[hA.indexOf('waktu_checkin')] = new Date(masuk); if (keluar) row[hA.indexOf('waktu_checkout')] = new Date(keluar); sheets.absensi.data.push(row); };
+  const mobil = (jam) => { const row = hT.map(() => ''); row[hT.indexOf('id')] = 'otm-' + jam; row[hT.indexOf('tanggal')] = tgl; row[hT.indexOf('nomor_antrian')] = 1; row[hT.indexOf('plat_nomor')] = 'X'; row[hT.indexOf('harga')] = 50000; row[hT.indexOf('bagian_pegawai')] = 20000; row[hT.indexOf('waktu_masuk')] = new Date(jam); sheets.transaksi_cuci.data.push(row); };
+  absen('budi', '2026-01-05T00:00:00Z', null);                        // 08:00 WITA, lupa pulang
+  absen('siti', '2026-01-05T00:30:00Z', '2026-01-05T05:00:00Z');      // pulang sendiri 13:00
+  mobil('2026-01-05T03:00:00Z');                                      // 11:00
+  let r = post({ action: 'admin', token: tOwner, tanggal: tgl });
+  const b = r.absensi.find((a) => a.username === 'budi'), si = r.absensi.find((a) => a.username === 'siti');
+  cek('lupa pulang: dianggap pulang jam_tutup 17:00 WITA', b.pulang_otomatis === '2026-01-05T09:00:00.000Z' && b.waktu_checkout === null && si.pulang_otomatis === null, r.absensi);
+  mobil('2026-01-05T09:30:00Z');                                      // 17:30, lembur
+  r = post({ action: 'admin', token: tOwner, tanggal: tgl });
+  cek('ada mobil sesudah jam tutup: pulang 1 menit setelah mobil terakhir', r.absensi.find((a) => a.username === 'budi').pulang_otomatis === '2026-01-05T09:31:00.000Z', r.absensi);
+  cfgRows.push(['jam_tutup', 'Sat Dec 30 1899 18:15:00 GMT+0800', '']);
+  r = post({ action: 'admin', token: tOwner, tanggal: tgl });
+  cek('jam_tutup berupa nilai jam dari Sheets terbaca', r.absensi.find((a) => a.username === 'budi').pulang_otomatis === '2026-01-05T10:15:00.000Z', r.absensi);
+  cfgRows[cfgRows.length - 1][1] = '';
+  r = post({ action: 'admin', token: tOwner, tanggal: tgl });
+  cek('jam_tutup kosong: fitur mati', r.absensi.find((a) => a.username === 'budi').pulang_otomatis === null, r.absensi);
+  cfgRows.pop();
+  r = post({ action: 'status', token: tOwner });
+  cek('jam tutup dikirim ke aplikasi', r.pengaturan.jamTutup === '17:00', r.pengaturan.jamTutup);
+  r = post({ action: 'dashboard', token: tBudi });
+  cek('dashboard tetap jalan dan membawa pulang_otomatis', !r.error && r.absensi.every((a) => 'pulang_otomatis' in a), r.error);
+  // buang baris uji supaya uji berikutnya tidak terpengaruh
+  sheets.transaksi_cuci.data.splice(-2, 2); sheets.absensi.data.splice(-2, 2);
 }
 
 // error tak terduga tidak dikirim apa adanya ke aplikasi

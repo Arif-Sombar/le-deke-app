@@ -21,6 +21,7 @@ export type Pengaturan = {
   versiMinimal: number;
   linkApk: string;
   bagi?: { pegawai: number; owner: number; kas: number }; // belum ada di deployment lama
+  jamTutup?: string; // "17:00"; kosong/tidak ada = tanpa pulang otomatis
 };
 
 export const BAGI_BAWAAN = { pegawai: 0.4, owner: 0.4, kas: 0.2 };

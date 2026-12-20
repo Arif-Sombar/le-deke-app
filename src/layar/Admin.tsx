@@ -4,7 +4,7 @@ import { hitungUpahPerPegawai } from '../lib/upah';
 import { geserTanggal, jamWita, labelTanggal, tanggalWita } from '../lib/waktu';
 import { labelJenis, rupiah } from '../lib/harga';
 import { idDrive } from '../lib/foto';
-import { FotoBesar, GambarKecil, Halaman, IkonMobil, KepalaLayar, KotakError, TombolTeks } from '../komponen';
+import { FotoBesar, GambarKecil, Halaman, IkonMobil, KepalaLayar, KotakError, TombolBesar, TombolTeks } from '../komponen';
 import { EVENT_KEMBALI, type PropsLayar } from '../navigasi';
 import KartuPajak from './KartuPajak';
 import KartuLayarPelanggan from './KartuLayarPelanggan';
@@ -15,7 +15,7 @@ type DataAdmin = {
   pegawai: { username: string; nama: string }[];
   absensi: {
     username: string; nama: string; waktu_checkin: string | null; waktu_checkout: string | null;
-    checkout_manual: boolean; status_lokasi: string; foto_stok_kopi: string | null;
+    checkout_manual: boolean; status_lokasi: string; foto_stok_kopi: string | null; pulang_otomatis?: string | null;
   }[];
   transaksi: {
     id: string; nomor_antrian: number; plat_nomor: string; jenis_layanan: string; harga: number;
@@ -100,7 +100,7 @@ function useFotoBesar() {
   return { id, src, error, buka: (url: string | null) => setId(idDrive(url)), tutup: () => setId(null) };
 }
 
-export default function Admin({ sesi, pengaturan, keluar }: PropsLayar) {
+export default function Admin({ sesi, pengaturan, keluar, pindah }: PropsLayar) {
   const [tanggal, setTanggal] = useState(tanggalWita());
   const [data, setData] = useState<DataAdmin | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -156,6 +156,10 @@ export default function Admin({ sesi, pengaturan, keluar }: PropsLayar) {
           style={{ fontWeight: 700, width: 44, height: 44, fontSize: 22, color: tanggal >= hariIni ? '#C9C4B6' : undefined }}
         >›</button>
       </div>
+
+      {tanggal === hariIni && (
+        <TombolBesar jenis="kedua" onClick={() => pindah({ nama: 'antrian' })}>Lihat antrian &amp; tombol Selesai</TombolBesar>
+      )}
 
       <KotakError pesan={error} />
       {!d ? (
@@ -248,6 +252,7 @@ function IsiAdmin({ d, mini, bukaFoto, bagi }: {
                 <div style={kecil}>
                   {ada
                     ? `Masuk ${jamWita(a!.waktu_checkin)}` + (a!.waktu_checkout ? ` · pulang ${jamWita(a!.waktu_checkout)}${a!.checkout_manual ? ' (manual)' : ''}` : '')
+                      + (!a!.waktu_checkout && a!.pulang_otomatis ? ` · pulang ${jamWita(a!.pulang_otomatis)} (otomatis)` : '')
                       + (sesuai ? '' : ' · di luar radius')
                     : 'Belum hadir'}
                 </div>
@@ -305,7 +310,7 @@ function IsiAdmin({ d, mini, bukaFoto, bagi }: {
       </div>
 
       <div style={{ ...kecil, textAlign: 'center' }}>
-        Saldo kas = kas masuk dikurangi semua belanja. Upah dihitung dari jam check-in sampai pegawai menekan Pulang. Foto dihapus otomatis setelah 60 hari; datanya tetap ada di Google Sheets.
+        Saldo kas = kas masuk dikurangi semua belanja. Upah dihitung dari jam check-in sampai pegawai menekan Pulang; yang lupa dianggap pulang pada jam tutup (atau setelah mobil terakhir). Foto dihapus otomatis setelah 60 hari; datanya tetap ada di Google Sheets.
       </div>
     </>
   );

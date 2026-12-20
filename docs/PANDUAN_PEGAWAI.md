@@ -24,7 +24,8 @@ Tekan **+ Catat belanja**, lalu isi:
 Lalu tekan **Simpan**.
 
 ## Pulang
-Tekan **Saya pulang** di Beranda. Upah dihitung sampai saat itu.
+Tekan **Saya pulang** di Beranda. Upah dihitung sampai saat itu. Kalau lupa, Anda dianggap pulang pada jam tutup
+(atau sesudah mobil terakhir kalau masih ada mobil setelah jam tutup).
 
 ## Kalau ada masalah
 - **"Tidak bisa terhubung ke server"**: periksa internet, lalu coba lagi. Data yang sudah tersimpan tidak akan tercatat dua kali.
