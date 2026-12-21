@@ -23,7 +23,7 @@ const PESAN_ERROR_UMUM = 'Terjadi kesalahan di server. Coba lagi sebentar; kalau
 
 // Pembagian tetap: 40% pegawai, 40% owner, 20% kas
 const BAGI = { pegawai: 0.4, owner: 0.4, kas: 0.2 };
-// Gaji bulanan pegawai (jumlah upah harian sebulan) dibulatkan ke kelipatan ini, ke atas atau ke bawah mana yang terdekat
+// Gaji bulanan pegawai (jumlah upah harian sebulan) selalu dibulatkan KE ATAS ke kelipatan ini
 const KELIPATAN_GAJI = 5000;
 
 const JENIS_LAYANAN = ['full', 'luar_saja', 'bus', 'custom', 'gratis'];
@@ -783,8 +783,10 @@ function hitungGaji_(bulan, cfg) {
   };
 }
 
+// Dibulatkan ke rupiah dulu: upah yang dibagi tiga (mis. 6.666,67 x 3) bisa jadi 20.000,0000001
+// dan tanpa ini malah naik ke 25.000
 function bulatkanGaji_(n) {
-  return Math.round(n / KELIPATAN_GAJI) * KELIPATAN_GAJI;
+  return Math.ceil(Math.round(n) / KELIPATAN_GAJI) * KELIPATAN_GAJI;
 }
 
 // Sama dengan hitungUpahPerPegawai di src/lib/upah.ts: upah per mobil dibagi rata ke pegawai yang

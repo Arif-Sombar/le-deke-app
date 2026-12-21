@@ -17,7 +17,7 @@ type DataGaji = {
 const kartu = { background: '#fff', border: '1px solid var(--border)', borderRadius: 16, padding: 16 } as const;
 const kecil = { fontSize: 12, color: 'var(--text2)' } as const;
 
-// Gaji akhir bulan untuk owner: jumlah upah harian sebulan, dibulatkan ke kelipatan Rp5.000 (dihitung di server)
+// Gaji akhir bulan untuk owner: jumlah upah harian sebulan, dibulatkan ke atas ke kelipatan Rp5.000 (dihitung di server)
 export default function KartuGaji({ bulan, muatUlang }: { bulan: string; muatUlang: number }) {
   const [data, setData] = useState<DataGaji | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +38,7 @@ export default function KartuGaji({ bulan, muatUlang }: { bulan: string; muatUla
       <div style={{ fontSize: 14, fontWeight: 700 }}>Gaji pegawai{d ? ` · ${d.labelBulan}` : ''}</div>
       <div style={{ ...kecil, marginBottom: 8 }}>
         {d
-          ? `Jumlah upah sebulan, dibulatkan ke kelipatan ${rupiah(d.kelipatan)} terdekat${d.berjalan ? ' · bulan berjalan, angka masih bisa bertambah' : ''}`
+          ? `Jumlah upah sebulan, dibulatkan ke atas ke kelipatan ${rupiah(d.kelipatan)}${d.berjalan ? ' · bulan berjalan, angka masih bisa bertambah' : ''}`
           : 'Memuat...'}
       </div>
       <KotakError pesan={error} />
@@ -59,7 +59,7 @@ export default function KartuGaji({ bulan, muatUlang }: { bulan: string; muatUla
             <b>{rupiah(d.totalGaji)}</b>
           </div>
           {d.totalGaji !== d.totalUpah && (
-            <div style={kecil}>Sebelum dibulatkan {rupiah(d.totalUpah)} ({d.totalGaji > d.totalUpah ? '+' : '−'}{rupiah(Math.abs(d.totalGaji - d.totalUpah))})</div>
+            <div style={kecil}>Sebelum dibulatkan {rupiah(d.totalUpah)} (+{rupiah(d.totalGaji - d.totalUpah)})</div>
           )}
           {d.tidakTerbagi > 0 && (
             <div style={{ fontSize: 12, color: 'var(--warning)', marginTop: 6 }}>

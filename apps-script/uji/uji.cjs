@@ -258,9 +258,9 @@ cek('nomor antrian = terbesar + 1', r.nomor_antrian === 6, r);
   sheets.transaksi_cuci.data[sheets.transaksi_cuci.getLastRow() - 1][hT.indexOf('bagian_pegawai')] = 14000;
   const g = post({ action: 'gaji', token: tOwner, bulan: '2026-01' });
   const gb = (g.pegawai || []).find((p) => p.username === 'budi'), gs = (g.pegawai || []).find((p) => p.username === 'siti');
-  cek('gaji bulanan: upah dijumlah lalu dibulatkan ke Rp5.000 terdekat',
-    gb && gb.upah === 37000 && gb.gaji === 35000 && gb.hari === 1 && gs.upah === 17000 && gs.gaji === 15000 && g.totalGaji === 50000 && g.kelipatan === 5000 && g.tidakTerbagi === 0 && g.berjalan === false, g);
-  cek('gaji: pembulatan ke atas & ke bawah', G.bulatkanGaji_(37499) === 35000 && G.bulatkanGaji_(37500) === 40000 && G.bulatkanGaji_(2400) === 0, null);
+  cek('gaji bulanan: upah dijumlah lalu dibulatkan ke atas ke kelipatan Rp5.000',
+    gb && gb.upah === 37000 && gb.gaji === 40000 && gb.hari === 1 && gs.upah === 17000 && gs.gaji === 20000 && g.totalGaji === 60000 && g.kelipatan === 5000 && g.tidakTerbagi === 0 && g.berjalan === false, g);
+  cek('gaji: selalu dibulatkan ke atas', G.bulatkanGaji_(35000) === 35000 && G.bulatkanGaji_(35001) === 40000 && G.bulatkanGaji_(37500) === 40000 && G.bulatkanGaji_(1) === 5000 && G.bulatkanGaji_(0) === 0 && G.bulatkanGaji_((20000 / 3) * 3 + 1e-9) === 20000, null);
   cek('gaji: pegawai tidak bisa lihat', !!post({ action: 'gaji', token: tBudi, bulan: '2026-01' }).error);
   sheets.transaksi_cuci.data.splice(-1, 1);
   cfgRows.push(['jam_tutup', 'Sat Dec 30 1899 18:15:00 GMT+0800', '']);
