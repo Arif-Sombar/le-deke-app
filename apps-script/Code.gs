@@ -23,6 +23,8 @@ const PESAN_ERROR_UMUM = 'Terjadi kesalahan di server. Coba lagi sebentar; kalau
 
 // Pembagian tetap: 40% pegawai, 40% owner, 20% kas
 const BAGI = { pegawai: 0.4, owner: 0.4, kas: 0.2 };
+// Gaji bulanan pegawai (jumlah upah harian sebulan) selalu dibulatkan KE ATAS ke kelipatan ini
+const KELIPATAN_GAJI = 5000;
 
 const JENIS_LAYANAN = ['full', 'luar_saja', 'bus', 'custom', 'gratis'];
 // Warna mobil untuk ikon di antrian (kunci yang disimpan di Sheets). Sama dengan src/lib/warna.ts
@@ -231,6 +233,7 @@ const AKSI = {
   pajak: aksiPajak,
   pajakPdf: aksiPajakPdf,
   analisis: aksiAnalisis,
+  gaji: aksiGaji,
 };
 
 // ============================================================
@@ -436,7 +439,38 @@ function aksiCatatCuci(req, cfg) {
 // ============================================================
 function aksiAntrian(req, cfg) {
   sesi_(req);
-  return { antrian: dataAntrian_(bacaTanggal_('transaksi_cuci', hariIni_()), cfg, true) };
+  return { antrian: dataAntrian_(trxHariIni_(hariIni_(), cfg), cfg, true) };
+}
+
+// Baris transaksi_cuci hari ini. Kalau ada tempat kosong padahal masih ada mobil antri
+// (mis. owner menaikkan jumlah_tempat), mobil antri langsung dimasukkan; biasanya ini hanya
+// terjadi saat mobil dicatat atau ditekan Selesai.
+function trxHariIni_(tanggal, cfg) {
+  const daftar = bacaTanggal_('transaksi_cuci', tanggal);
+  if (!adaTempatKosong_(daftar, cfg)) return daftar;
+  try {
+    const baru = kunci_(function () {
+      const lagi = bacaTanggal_('transaksi_cuci', tanggal);
+      isiTempatKosong_(lagi, cfg, new Date());
+      return lagi;
+    });
+    hapusCacheAntrian_();
+    return baru;
+  } catch (err) {
+    if (err instanceof Gagal) return daftar; // server sibuk: tampilkan apa adanya
+    throw err;
+  }
+}
+
+function adaTempatKosong_(daftar, cfg) {
+  if (!daftar.some(function (t) { return statusCuci_(t) === 'antri'; })) return false;
+  const n = jumlahTempat_(cfg);
+  const dipakai = daftar.filter(function (t) {
+    const k = Number(t.tempat);
+    return statusCuci_(t) === 'dicuci' && k >= 1 && k <= n;
+  }).map(function (t) { return Number(t.tempat); });
+  for (let i = 1; i <= n; i++) if (dipakai.indexOf(i) === -1) return true;
+  return false;
 }
 
 function aksiSelesaiCuci(req, cfg) {
@@ -526,17 +560,20 @@ function dataAntrian_(daftar, cfg, denganPlat) {
     }
     return o;
   };
-  const sisa = []; // menit sampai tiap tempat kosong
+  const sisa = []; // menit sampai tiap tempat kosong (hanya tempat yang masih dipakai)
   const tempat = [];
+  const nKonfig = jumlahTempat_(cfg);
   // Kalau jumlah_tempat dikurangi saat masih ada mobil di tempat terakhir, tempat itu tetap tampil sampai selesai
   const jumlah = daftar.reduce(function (m, t) {
     return statusCuci_(t) === 'dicuci' ? Math.max(m, Number(t.tempat) || 0) : m;
-  }, jumlahTempat_(cfg));
+  }, nKonfig);
   for (let i = 1; i <= jumlah; i++) {
+    // Tempat di atas jumlah_tempat hanya menyelesaikan mobil yang sudah ada, tidak menerima mobil antri
+    const terima = i <= nKonfig;
     const t = daftar.filter(function (x) { return statusCuci_(x) === 'dicuci' && Number(x.tempat) === i; })[0];
     if (!t) {
       tempat.push({ no: i, mobil: null });
-      sisa.push(0);
+      if (terima) sisa.push(0);
       continue;
     }
     const berjalan = Math.max(0, Math.floor((sekarang - (waktuMs_(t.waktu_mulai) || sekarang)) / 60000));
@@ -545,7 +582,7 @@ function dataAntrian_(daftar, cfg, denganPlat) {
     m.menitBerjalan = berjalan;
     m.sisaMenit = lagi;
     tempat.push({ no: i, mobil: m });
-    sisa.push(lagi);
+    if (terima) sisa.push(lagi);
   }
   const antri = daftar.filter(function (t) { return statusCuci_(t) === 'antri'; }).sort(urutNomor_).map(function (t) {
     // Mobil ini masuk ke tempat yang paling cepat kosong
@@ -631,7 +668,7 @@ function aksiCatatBelanja(req, cfg) {
 function aksiDashboard(req, cfg) {
   const sesi = sesi_(req, 'pegawai');
   const tanggal = hariIni_();
-  const trx = bacaTanggal_('transaksi_cuci', tanggal);
+  const trx = trxHariIni_(tanggal, cfg);
   return {
     antrian: dataAntrian_(trx, cfg, true),
     tanggal: tanggal,
@@ -968,7 +1005,6 @@ function jamCuacaLengkap_(jam) {
   });
   return hasil;
 }
-
 function tambahBanyak_(nama, daftar) {
   if (!daftar.length) return;
   const sh = sheet_(nama);
@@ -1102,6 +1138,92 @@ function bandingCuaca_(baris, jamCuaca, cfg) {
 }
 
 // ============================================================
+// GAJI BULANAN (owner)
+// Upah harian dihitung dengan aturan yang sama seperti di aplikasi (src/lib/upah.ts), dijumlah
+// sebulan, lalu dibulatkan ke kelipatan KELIPATAN_GAJI. Pembulatan hanya di total bulanan.
+// ============================================================
+function aksiGaji(req, cfg) {
+  sesi_(req, 'owner');
+  return hitungGaji_(bulanPajak_(req), cfg);
+}
+
+function hitungGaji_(bulan, cfg) {
+  const cocok = function (t) { return t.slice(0, 7) === bulan; };
+  const perTgl = {};
+  const hari = function (t) { return perTgl[t] || (perTgl[t] = { trx: [], absen: [] }); };
+  bacaRentang_('transaksi_cuci', cocok).forEach(function (t) { hari(tanggalTeks_(t.tanggal)).trx.push(t); });
+  bacaRentang_('absensi', cocok).forEach(function (a) { hari(tanggalTeks_(a.tanggal)).absen.push(a); });
+
+  const data = {};
+  const pegawai = function (username, nama) {
+    if (!data[username]) data[username] = { username: username, nama: nama || username, hari: 0, upah: 0 };
+    if (nama) data[username].nama = nama;
+    return data[username];
+  };
+  // Pegawai aktif tampil walau belum pernah hadir bulan ini
+  baca_('pegawai').forEach(function (p) {
+    const u = String(p.username || '').trim().toLowerCase();
+    if (u && String(p.peran || '').trim().toLowerCase() !== 'owner' && String(p.status || '').trim().toLowerCase() === 'aktif') {
+      pegawai(u, String(p.nama || p.username).trim());
+    }
+  });
+
+  let totalPegawai = 0;
+  Object.keys(perTgl).sort().forEach(function (tgl) {
+    const trx = perTgl[tgl].trx;
+    const absen = petaAbsensi_(perTgl[tgl].absen, tgl, cfg, trx);
+    absen.forEach(function (a) { if (a.waktu_checkin) pegawai(a.username, a.nama).hari++; });
+    const upah = hitungUpah_(trx.map(barisTrx_), absen);
+    Object.keys(upah).forEach(function (u) { pegawai(u).upah += upah[u]; });
+    trx.forEach(function (t) { totalPegawai += Number(t.bagian_pegawai) || 0; });
+  });
+
+  const daftar = Object.keys(data).map(function (u) {
+    const p = data[u];
+    return { username: p.username, nama: p.nama, hari: p.hari, upah: Math.round(p.upah), gaji: bulatkanGaji_(p.upah) };
+  }).sort(function (a, b) { return a.nama.localeCompare(b.nama); });
+  const terbagi = Object.keys(data).reduce(function (s, u) { return s + data[u].upah; }, 0);
+  const bulanKe = Number(bulan.slice(5, 7));
+  return {
+    bulan: bulan,
+    labelBulan: NAMA_BULAN[bulanKe - 1] + ' ' + bulan.slice(0, 4),
+    kelipatan: KELIPATAN_GAJI,
+    berjalan: bulan >= hariIni_().slice(0, 7), // bulan belum selesai: angka masih bisa bertambah
+    pegawai: daftar,
+    totalUpah: daftar.reduce(function (s, p) { return s + p.upah; }, 0),
+    totalGaji: daftar.reduce(function (s, p) { return s + p.gaji; }, 0),
+    tidakTerbagi: Math.round(totalPegawai - terbagi),
+  };
+}
+
+// Dibulatkan ke rupiah dulu: upah yang dibagi tiga (mis. 6.666,67 x 3) bisa jadi 20.000,0000001
+// dan tanpa ini malah naik ke 25.000
+function bulatkanGaji_(n) {
+  return Math.ceil(Math.round(n) / KELIPATAN_GAJI) * KELIPATAN_GAJI;
+}
+
+// Sama dengan hitungUpahPerPegawai di src/lib/upah.ts: upah per mobil dibagi rata ke pegawai yang
+// sudah check-in sebelum mobil dicatat dan belum pulang (Pulang atau pulang otomatis jam tutup).
+function hitungUpah_(transaksi, absensi) {
+  const hasil = {};
+  transaksi.forEach(function (t) {
+    const waktu = waktuMs_(t.waktu_masuk);
+    if (!waktu) return;
+    const aktif = absensi.filter(function (a) {
+      const masuk = waktuMs_(a.waktu_checkin);
+      if (!masuk) return false;
+      const pulang = a.waktu_checkout || a.pulang_otomatis;
+      const keluar = pulang ? waktuMs_(pulang) : Infinity;
+      return masuk <= waktu && keluar > waktu;
+    });
+    if (aktif.length === 0) return;
+    const bagi = (Number(t.bagian_pegawai) || 0) / aktif.length;
+    aktif.forEach(function (a) { hasil[a.username] = (hasil[a.username] || 0) + bagi; });
+  });
+  return hasil;
+}
+
+// ============================================================
 // PAJAK (PPh Final UMKM, hanya ditampilkan; tidak mengubah bagi hasil)
 // ============================================================
 function aksiPajak(req, cfg) {
@@ -1132,9 +1254,10 @@ function bulanPajak_(req) {
 function hitungPajak_(bulan, cfg) {
   const tahun = bulan.slice(0, 4);
   const bulanKe = Number(bulan.slice(5, 7));
+  const kosong = String(cfg.pajak_tarif_persen).trim() === '' || String(cfg.pajak_bebas_omzet).trim() === '';
   const tarif = Number(cfg.pajak_tarif_persen);
   const bebas = Number(cfg.pajak_bebas_omzet);
-  if (!isFinite(tarif) || tarif < 0 || !isFinite(bebas) || bebas < 0) throw new Gagal('Isi pajak_tarif_persen dan pajak_bebas_omzet di tab config dengan angka.');
+  if (kosong || !isFinite(tarif) || tarif < 0 || !isFinite(bebas) || bebas < 0) throw new Gagal('Isi pajak_tarif_persen dan pajak_bebas_omzet di tab config dengan angka.');
 
   const omzet = []; const mobil = []; const luar = [];
   for (let i = 0; i < 12; i++) { omzet.push(0); mobil.push(0); luar.push(0); }
@@ -1260,7 +1383,8 @@ function htmlPajak_(p) {
 // ============================================================
 function bersihkanFoto() {
   const cfg = config_();
-  const umur = Number(cfg.umur_foto_hari || 60);
+  const angka = Number(cfg.umur_foto_hari);
+  const umur = isFinite(angka) && angka >= 1 ? angka : 60;
   const batas = Utilities.formatDate(new Date(Date.now() - umur * 864e5), TZ, 'yyyy-MM-dd');
   const target = [['absensi', 'foto_stok_kopi'], ['transaksi_cuci', 'foto_url'], ['pengeluaran', 'foto_struk']];
   const laporan = {};
@@ -1383,14 +1507,19 @@ function absenSaya_(tanggal, username) {
 
 // cfg dan trx (baris transaksi_cuci tanggal itu) dipakai untuk pulang otomatis
 function absensiTanggal_(tanggal, cfg, trx) {
+  return petaAbsensi_(bacaTanggal_('absensi', tanggal), tanggal, cfg, trx);
+}
+
+// baris = baris tab absensi pada satu tanggal
+function petaAbsensi_(baris, tanggal, cfg, trx) {
   const tutup = jamPulangOtomatis_(tanggal, cfg, trx);
-  return bacaTanggal_('absensi', tanggal)
+  return baris
     .map(function (a) {
       const masuk = waktuMs_(a.waktu_checkin);
       const otomatis = tutup && masuk && masuk < tutup && !waktuTeks_(a.waktu_checkout) ? new Date(tutup).toISOString() : null;
       return {
         pulang_otomatis: otomatis,
-        username: String(a.username).toLowerCase(),
+        username: String(a.username).trim().toLowerCase(),
         nama: a.nama,
         waktu_checkin: waktuTeks_(a.waktu_checkin),
         waktu_checkout: waktuTeks_(a.waktu_checkout),
@@ -1486,7 +1615,8 @@ function rapikanConfig_(cfg) {
     cfg.lokasi_lng = pasang[2];
   }
   CONFIG_RUPIAH.forEach(function (k) {
-    const v = String(cfg[k] === undefined ? '' : cfg[k]).replace(/^rp\.?\s*/i, '').replace(/\s+/g, '');
+    const v = String(cfg[k] === undefined ? '' : cfg[k]).replace(/^rp\.?\s*/i, '').replace(/\s+/g, '')
+      .replace(/^(\d{1,3}(?:\.\d{3})+|\d+),0{1,2}$/, '$1'); // sen ",00" dibuang
     cfg[k] = /^\d{1,3}([.,]\d{3})+$/.test(v) ? v.replace(/[.,]/g, '') : v;
   });
   CONFIG_DESIMAL.forEach(function (k) {
@@ -1678,6 +1808,11 @@ function keObjek_(h, nilai, barisAwal) {
 // Baris dengan tanggal tertentu saja. Yang dibaca utuh hanya kolom tanggal, lalu potongan
 // baris dari kemunculan pertama sampai terakhir tanggal itu (data ditambah berurutan per hari).
 function bacaTanggal_(nama, tanggal) {
+  return bacaRentang_(nama, function (t) { return t === tanggal; });
+}
+
+// Seperti bacaTanggal_, untuk semua tanggal yang cocok (mis. satu bulan)
+function bacaRentang_(nama, cocok) {
   const sh = sheet_(nama);
   const akhir = sh.getLastRow();
   if (akhir < 2) return [];
@@ -1688,13 +1823,13 @@ function bacaTanggal_(nama, tanggal) {
   let awal = -1;
   let ujung = -1;
   tgl.forEach(function (r, i) {
-    if (tanggalTeks_(r[0]) !== tanggal) return;
+    if (!cocok(tanggalTeks_(r[0]))) return;
     if (awal === -1) awal = i;
     ujung = i;
   });
   if (awal === -1) return [];
   const nilai = sh.getRange(awal + 2, 1, ujung - awal + 1, h.length).getValues();
-  return keObjek_(h, nilai, awal + 2).filter(function (o) { return tanggalTeks_(o.tanggal) === tanggal; });
+  return keObjek_(h, nilai, awal + 2).filter(function (o) { return cocok(tanggalTeks_(o.tanggal)); });
 }
 
 function bacaKolom_(nama, kolom) {
@@ -1860,7 +1995,7 @@ function gambarHp(){
   if (!data) { document.getElementById('app').innerHTML = h + (galat ? '<div class="galat">Gagal memuat antrian. Mencoba lagi...</div>' : '<p class="ket">Memuat antrian...</p>') + '</div>'; return; }
   var x = cari(n);
   if (x) {
-    var teks = x.s === 0 ? '<b style="font-size:24px">' + menit(x.m.tungguMenit) + '</b> lagi dicuci'
+    var teks = x.s === 0 ? (x.m.tungguMenit <= 1 ? '<b style="font-size:24px">Sebentar lagi</b> dicuci' : '<b style="font-size:24px">' + menit(x.m.tungguMenit) + '</b> lagi dicuci')
       : x.s === 1 ? '<b style="font-size:24px">Sedang dicuci</b> · selesai ' + menit(x.m.sisaMenit)
       : '<b style="font-size:24px">Selesai!</b> Silakan ambil mobil Anda';
     h += '<div class="kartu"><div class="kecil">Nomor Anda</div><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div class="besar">' + dua(x.m.nomor) + '</div><div class="ikonPutih">' + mobil(x.m.warna, 72) + '</div></div>'
