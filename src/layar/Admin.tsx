@@ -8,6 +8,9 @@ import { FotoBesar, GambarKecil, Halaman, IkonMobil, KepalaLayar, KotakError, To
 import { EVENT_KEMBALI, type PropsLayar } from '../navigasi';
 import KartuPajak from './KartuPajak';
 import KartuLayarPelanggan from './KartuLayarPelanggan';
+import KartuAnalisis from './KartuAnalisis';
+import KartuCuacaHari from './KartuCuacaHari';
+import type { RingkasCuaca } from '../lib/cuaca';
 
 type DataAdmin = {
   tanggal: string;
@@ -24,6 +27,8 @@ type DataAdmin = {
   }[];
   belanja: { id: string; kategori: string; nominal: number; keterangan: string; waktu: string | null; dicatat_oleh: string; foto_struk: string | null }[];
   saldoKas: number;
+  cuaca?: RingkasCuaca | null; // belum ada di deployment lama
+  cuacaBesok?: RingkasCuaca | null;
 };
 
 const baris = { padding: '10px 0', borderTop: '1px solid var(--border)' } as const;
@@ -167,6 +172,7 @@ export default function Admin({ sesi, pengaturan, keluar, pindah }: PropsLayar) 
       ) : (
         <IsiAdmin d={d} mini={mini} bukaFoto={fotoBesar.buka} bagi={pengaturan.bagi ?? BAGI_BAWAAN} />
       )}
+      <KartuAnalisis muatUlang={muatUlang} />
       <KartuPajak bulan={tanggal.slice(0, 7)} muatUlang={muatUlang} />
       <KartuLayarPelanggan />
       {fotoBesar.id && <FotoBesar src={fotoBesar.src} error={fotoBesar.error} onTutup={fotoBesar.tutup} />}
@@ -231,6 +237,8 @@ function IsiAdmin({ d, mini, bukaFoto, bagi }: {
           <div style={{ fontSize: 16, fontWeight: 800 }}>{rupiah(totalBelanja)}</div>
         </div>
       </div>
+
+      <KartuCuacaHari cuaca={d.cuaca} besok={d.cuacaBesok} waktuMasuk={d.transaksi.map((t) => t.waktu_masuk)} />
 
       {tidakTerbagi > 0.5 && (
         <div style={{ fontSize: 13, color: 'var(--warning)', background: 'var(--warning-bg)', padding: '10px 14px', borderRadius: 12 }}>

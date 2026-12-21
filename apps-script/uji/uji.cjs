@@ -1,7 +1,7 @@
 // Uji logika backend: node apps-script/uji/uji.cjs  (atau: npm run uji:backend)
 const path = require('path');
 const { buatBackend } = require('./simulasi.cjs');
-const { G, sheets, drive, post: kirim } = buatBackend(path.join(__dirname, '..', 'Code.gs'));
+const { G, ctx, sheets, drive, cache, fetchDipanggil, aturFetch, post: kirim } = buatBackend(path.join(__dirname, '..', 'Code.gs'));
 console.error = () => {}; // pesan error yang memang diharapkan tidak perlu dicetak
 const post = (body) => kirim({ versi: 2, ...body });
 const LOK = { akurasi: 12, palsu: false };
@@ -334,6 +334,122 @@ G.bersihkanFoto();
 const sisa = sheets.transaksi_cuci.data.slice(1).map((row) => row[hT.indexOf('foto_url')]).filter(Boolean);
 const terbuang = Object.values(drive).filter((f) => f.trashed).length - sebelumBuang;
 cek('foto lama dihapus, baris tanpa tanggal dibiarkan', sisa.length === 1 && sisa[0] === tanpaTgl[hT.indexOf('foto_url')] && terbuang === adaFoto - 1, { sisa, terbuang, adaFoto });
+
+// analisis: waktu tunggu, lama cuci, peta ramai
+const geser = (t, n) => { const d = new Date(t + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const wita = (t, jm) => new Date(`${t}T${jm}:00+08:00`);
+const HARI_INI = post({ action: 'admin', token: tOwner }).hariIni;
+const D1 = geser(HARI_INI, -10); // hari hujan, 3 mobil jam 09
+const D2 = geser(HARI_INI, -2); // hari kering setelah malam hujan, 1 bus jam 14
+{
+  const baris = [
+    { tanggal: D1, jenis_layanan: 'full', waktu_masuk: wita(D1, '09:00'), waktu_mulai: wita(D1, '09:00'), waktu_selesai: wita(D1, '09:20') },
+    { tanggal: D1, jenis_layanan: 'full', waktu_masuk: wita(D1, '09:10'), waktu_mulai: wita(D1, '09:20'), waktu_selesai: wita(D1, '09:50') },
+    { tanggal: D1, jenis_layanan: 'full', waktu_masuk: wita(D1, '09:30'), waktu_mulai: wita(D1, '10:10'), waktu_selesai: wita(D1, '10:35') },
+    { tanggal: D1, jenis_layanan: 'luar_saja', waktu_masuk: wita(D1, '09:40'), waktu_mulai: wita(D1, '09:41'), waktu_selesai: wita(D1, '18:00') }, // Selesai lupa ditekan
+    { tanggal: D2, jenis_layanan: 'bus', waktu_masuk: wita(D2, '14:05'), waktu_mulai: wita(D2, '14:10'), waktu_selesai: wita(D2, '15:10') },
+    { tanggal: D2, jenis_layanan: 'full', waktu_masuk: '', waktu_mulai: '', waktu_selesai: '' }, // data lama tanpa jam
+  ];
+  const a = ctx.hitungAnalisis_(baris, geser(HARI_INI, -27), HARI_INI, 28);
+  const hari1 = (new Date(D1 + 'T00:00:00Z').getUTCDay() + 6) % 7;
+  const b1 = a.peta.baris[hari1];
+  cek('peta: jam dari data, rata per hari buka', a.peta.jam.join() === '9,10,11,12,13,14' && b1.jam[0] === 4 && b1.hariBuka === 1 && b1.rataMobil === 4, a.peta);
+  cek('peta: paling ramai', a.peta.palingRamai.hari === b1.hari && a.peta.palingRamai.jam === 9, a.peta.palingRamai);
+  cek('tunggu: median, lama > 30 menit, per jam', a.tunggu.jumlah === 5 && a.tunggu.median === 5 && a.tunggu.persenLama === 20 && a.tunggu.perJam.find((x) => x.jam === 9).jumlah === 4, a.tunggu);
+  const full = a.cuci.perJenis.find((x) => x.jenis === 'full');
+  cek('lama cuci per jenis, lupa Selesai dibuang', full.jumlah === 3 && full.median === 25 && !a.cuci.perJenis.some((x) => x.jenis === 'luar_saja') && a.cuci.perJenis.find((x) => x.jenis === 'bus').median === 60, a.cuci);
+  cek('jumlah mobil termasuk data tanpa jam', a.jumlahMobil === 6, a.jumlahMobil);
+
+  // baris sungguhan di Sheets (tidak berurutan tanggal) ikut terbaca
+  const hT = sheets.transaksi_cuci.data[0];
+  baris.slice(0, 5).forEach((b, i) => {
+    const row = hT.map(() => '');
+    Object.assign(row, { [hT.indexOf('id')]: 'uji-analisis-' + i, [hT.indexOf('tanggal')]: b.tanggal, [hT.indexOf('jenis_layanan')]: b.jenis_layanan, [hT.indexOf('harga')]: 0,
+      [hT.indexOf('waktu_masuk')]: b.waktu_masuk, [hT.indexOf('waktu_mulai')]: b.waktu_mulai, [hT.indexOf('waktu_selesai')]: b.waktu_selesai, [hT.indexOf('status_cuci')]: 'selesai' });
+    sheets.transaksi_cuci.data.push(row);
+  });
+  const ra = post({ action: 'analisis', token: tOwner, hari: 28 });
+  cek('aksi analisis', ra.hari === 28 && ra.awal === geser(HARI_INI, -27) && ra.peta.baris[hari1].jam[ra.peta.jam.indexOf(9)] === 4 && ra.cuci.perJenis.some((x) => x.jenis === 'bus'), ra);
+  cek('periode tidak dikenal = 28 hari', post({ action: 'analisis', token: tOwner, hari: 5 }).hari === 28);
+  cek('pegawai tidak bisa lihat analisis', !!post({ action: 'analisis', token: tBudi }).error);
+  cek('analisis tanpa tab cuaca tetap jalan', ra.cuaca && ra.cuaca.hariDenganCuaca === 0, ra.cuaca);
+}
+
+// cuaca otomatis
+{
+  const HUJAN = { [D1 + ' 10']: 8, [geser(D2, -1) + ' 20']: 6 };
+  let kosongKemarin = false;
+  let tolak = false;
+  const jamHari = (t) => Array.from({ length: 24 }, (_, h) => ({
+    t: `${t}T${String(h).padStart(2, '0')}:00`,
+    p: kosongKemarin && t === geser(HARI_INI, -1) ? null : (HUJAN[`${t} ${String(h).padStart(2, '0')}`] || 0),
+  }));
+  aturFetch((url) => {
+    if (tolak) return { kode: 429, isi: { error: true, reason: 'Daily API request limit exceeded.' } };
+    const q = new URL(url).searchParams;
+    let awal; let akhir;
+    if (url.startsWith('https://archive-api.open-meteo.com/')) { awal = q.get('start_date'); akhir = q.get('end_date'); }
+    else { awal = geser(HARI_INI, -Number(q.get('past_days'))); akhir = geser(HARI_INI, Number(q.get('forecast_days')) - 1); }
+    if (q.get('timezone') !== 'Asia/Makassar' || q.get('latitude') !== '-5.1477') return { kode: 400, isi: { error: true, reason: 'parameter' } };
+    const jam = [];
+    for (let t = awal; t <= akhir; t = geser(t, 1)) jam.push(...jamHari(t));
+    return { kode: 200, isi: { hourly: { time: jam.map((x) => x.t), precipitation: jam.map((x) => x.p), temperature_2m: jam.map(() => 29), weather_code: jam.map((x) => (x.p ? 63 : 2)) } } };
+  });
+  const hapusCachePrakiraan = () => Object.keys(cache).filter((k) => k.startsWith('cuaca_prakiraan')).forEach((k) => delete cache[k]);
+  const barisCuaca = () => (sheets.cuaca ? sheets.cuaca.getLastRow() - 1 : 0);
+
+  // baris foto lama (tanggal 2020) dari uji sebelumnya tidak dipakai di sini
+  const kTgl = sheets.transaksi_cuci.data[0].indexOf('tanggal');
+  sheets.transaksi_cuci.data = sheets.transaksi_cuci.data.filter((row, i) => i === 0 || row[kTgl] !== '2020-01-01');
+  fetchDipanggil.length = 0;
+  setCfg('lokasi_lat', '');
+  G.ambilCuaca();
+  cek('cuaca: tanpa lokasi toko tidak mengambil apa pun', fetchDipanggil.length === 0 && barisCuaca() === 0, fetchDipanggil);
+  setCfg('lokasi_lat', '-5.1477');
+
+  tolak = true;
+  G.ambilCuaca();
+  cek('cuaca: layanan menolak, tidak ada yang dicatat dan tidak error', barisCuaca() === 0 && fetchDipanggil.length === 2, fetchDipanggil.length);
+  tolak = false;
+
+  kosongKemarin = true;
+  fetchDipanggil.length = 0;
+  G.ambilCuaca();
+  const arsip = fetchDipanggil.find((u) => u.includes('archive-api'));
+  cek('cuaca: data lama dari arsip mulai transaksi pertama', arsip && arsip.includes('start_date=' + D1) && arsip.includes('end_date=' + geser(HARI_INI, -8)), fetchDipanggil);
+  cek('cuaca: hari yang belum lengkap tidak dicatat', barisCuaca() === 9 * 24, barisCuaca());
+  kosongKemarin = false;
+  fetchDipanggil.length = 0;
+  G.ambilCuaca();
+  cek('cuaca: hari yang terlewat diisi besoknya, tanpa dobel', barisCuaca() === 10 * 24 && fetchDipanggil.length === 1 && !fetchDipanggil[0].includes('archive-api'), { n: barisCuaca(), fetchDipanggil });
+  fetchDipanggil.length = 0;
+  G.ambilCuaca();
+  cek('cuaca: sudah lengkap, tidak mengambil lagi', fetchDipanggil.length === 0 && barisCuaca() === 240);
+  const hC = sheets.cuaca.data[0];
+  cek('cuaca: kolom tab', hC.join() === 'tanggal,jam,hujan_mm,suhu_c,kode_cuaca', hC);
+
+  const c1 = post({ action: 'admin', token: tOwner, tanggal: D1 });
+  cek('admin: cuaca tanggal lama dari tab', c1.cuaca && c1.cuaca.sumber === 'tercatat' && c1.cuaca.kelompok === 'hujan' && c1.cuaca.hujanBuka === 8 && c1.cuaca.jamDeras === 10 && c1.cuaca.perJam.length === 24 && c1.cuacaBesok === null, c1.cuaca);
+  const c4 = post({ action: 'admin', token: tOwner, tanggal: geser(D2, -1) });
+  cek('admin: hujan malam tidak dihitung saat buka', c4.cuaca.kelompok === 'kering' && c4.cuaca.hujanTotal === 6 && c4.cuaca.hujanBuka === 0, c4.cuaca);
+  hapusCachePrakiraan();
+  fetchDipanggil.length = 0;
+  const c0 = post({ action: 'admin', token: tOwner });
+  post({ action: 'admin', token: tOwner });
+  cek('admin: hari ini & besok dari prakiraan, disimpan di cache', c0.cuaca.sumber === 'prakiraan' && c0.cuacaBesok.sumber === 'prakiraan' && c0.cuacaBesok.suhuMaks === 29 && fetchDipanggil.length === 1, { c: c0.cuaca, f: fetchDipanggil });
+  hapusCachePrakiraan();
+  tolak = true;
+  const cGagal = post({ action: 'admin', token: tOwner });
+  cek('admin: prakiraan gagal tidak membuat layar gagal', !cGagal.error && cGagal.cuaca === null && cGagal.cuacaBesok === null, cGagal.error);
+  tolak = false;
+  hapusCachePrakiraan();
+
+  const ra = post({ action: 'analisis', token: tOwner, hari: 28 });
+  cek('analisis: mobil per hari menurut hujan', ra.cuaca.hujan.hari === 1 && ra.cuaca.hujan.rataMobil === 4 && ra.cuaca.kering.hari === 1 && ra.cuaca.kering.rataMobil === 1 && ra.cuaca.hariTanpaCuaca === 0, ra.cuaca);
+  cek('analisis: hari kering setelah hujan', ra.cuaca.keringSetelahHujan.hari === 1 && ra.cuaca.keringSetelahHujan.rataMobil === 1, ra.cuaca.keringSetelahHujan);
+  // bersihkan baris uji supaya bagian berikut tidak terpengaruh
+  sheets.transaksi_cuci.data = sheets.transaksi_cuci.data.filter((row) => !String(row[0]).startsWith('uji-analisis-'));
+}
 
 // pindahkan data ujicoba sebelum dipakai sungguhan
 {

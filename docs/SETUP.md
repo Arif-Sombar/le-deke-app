@@ -67,6 +67,8 @@ Susunannya:
 > **Kalau nanti `Code.gs` diubah:** pilih **Deploy → Manage deployments**, klik ikon pensil, ubah *Version* menjadi **New version**, lalu **Deploy**.
 >
 > **Pindah dari versi yang membagikan foto ke publik:** setelah memasang `Code.gs` terbaru, jalankan fungsi **`setup`** sekali (menambah baris config baru), lalu fungsi **`tutupAksesFotoLama`**. Fungsi kedua mencabut akses "siapa saja yang punya link" dari foto lama. Kalau log menulis "Jalankan lagi", jalankan ulang sampai tertulis selesai.
+> **Cuaca & analisis (mulai Des 2026):** setelah memasang `Code.gs` terbaru dan membuat *New version*, jalankan fungsi **`setup`** sekali dari editor. Google akan meminta izin baru "Connect to an external service" (untuk mengambil cuaca dari Open-Meteo). Klik **Allow**. Setup memasang pemicu harian `ambilCuaca` (jam 04:00 WITA) dan langsung mengisi tab **`cuaca`** mundur sampai transaksi pertama. Syaratnya `lokasi_lat` dan `lokasi_lng` sudah diisi. Tab `cuaca` diisi otomatis; jangan diedit. Kalau satu hari gagal diambil (misalnya layanan cuaca sedang menolak), hari itu dicoba lagi besok paginya.
+>
 > Dengan cara ini URL tetap sama. Jangan memakai "New deployment" lagi, karena URL-nya akan berubah dan semua APK harus dibuat ulang.
 
 ## 4. Buat kunci tanda tangan APK (sekali seumur hidup aplikasi)

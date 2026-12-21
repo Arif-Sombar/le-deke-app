@@ -51,6 +51,8 @@ const TABEL = {
     'warna', 'status_cuci', 'tempat', 'waktu_mulai', 'waktu_selesai', 'selesai_oleh'],
   pengeluaran: ['id', 'tanggal', 'waktu', 'kategori', 'nominal', 'keterangan', 'dicatat_oleh', 'foto_struk'],
   config: ['kunci', 'nilai', 'keterangan'],
+  // Diisi otomatis dari internet (Open-Meteo) tiap pagi, satu baris per jam. Pegawai tidak mengisi apa pun.
+  cuaca: ['tanggal', 'jam', 'hujan_mm', 'suhu_c', 'kode_cuaca'],
 };
 
 // Kolom yang harus disimpan sebagai teks (supaya "0123" atau "2026-01-05" tidak diubah Sheets)
@@ -60,6 +62,7 @@ const KOLOM_TEKS = {
   transaksi_cuci: ['id', 'tanggal', 'plat_nomor'],
   pengeluaran: ['id', 'tanggal'],
   config: ['kunci', 'nilai'],
+  cuaca: ['tanggal'],
 };
 
 const CONFIG_AWAL = [
@@ -137,6 +140,15 @@ function setup() {
     if (t.getHandlerFunction() === 'bersihkanFoto') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('bersihkanFoto').timeBased().everyDays(1).atHour(3).inTimezone(TZ).create();
+
+  // Pemicu harian perekaman cuaca kemarin (dan isi tanggal yang terlewat), jam 04:00 WITA
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'ambilCuaca') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('ambilCuaca').timeBased().everyDays(1).atHour(4).inTimezone(TZ).create();
+
+  // Langsung isi cuaca yang sudah lewat (kalau lokasi toko sudah diisi), tidak perlu menunggu besok pagi
+  try { ambilCuaca(); } catch (err) { console.error(err); }
 
   PropertiesService.getScriptProperties().setProperty('SETUP_SELESAI', new Date().toISOString());
   Logger.log('Setup selesai. Folder foto: ' + folderFoto_().getUrl());
@@ -218,6 +230,7 @@ const AKSI = {
   foto: aksiFoto,
   pajak: aksiPajak,
   pajakPdf: aksiPajakPdf,
+  analisis: aksiAnalisis,
 };
 
 // ============================================================
@@ -660,6 +673,8 @@ function aksiAdmin(req, cfg) {
     transaksi: trx.map(barisTrx_).sort(urutWaktuTurun_('waktu_masuk')),
     belanja: belanjaTanggal_(tanggal),
     saldoKas: saldoKas,
+    cuaca: amanCuaca_(function () { return cuacaTanggal_(tanggal, cfg); }),
+    cuacaBesok: tanggal === hariIni_() ? amanCuaca_(function () { return cuacaTanggal_(geserTanggal_(tanggal, 1), cfg); }) : null,
   };
 }
 
@@ -685,6 +700,405 @@ function aksiFoto(req) {
     hasil[id] = 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes());
   });
   return { foto: hasil };
+}
+
+// ============================================================
+// ANALISIS (owner): waktu tunggu, lama cuci, dan peta ramai hari x jam
+// ============================================================
+const PERIODE_ANALISIS = [28, 91, 365]; // hari ke belakang, termasuk hari ini
+const NAMA_HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+const WITA_MS = 8 * 60 * 60 * 1000; // Asia/Makassar tidak memakai jam musim panas
+const MENIT_TUNGGU_LAMA = 30;
+const MAKS_MENIT_TUNGGU = 600; // lebih dari ini dianggap data salah (mis. jam HP ngawur)
+const MAKS_MENIT_CUCI = 240; // lebih dari ini biasanya tombol Selesai lupa ditekan
+
+function aksiAnalisis(req, cfg) {
+  sesi_(req, 'owner');
+  const hari = PERIODE_ANALISIS.indexOf(Number(req.hari)) !== -1 ? Number(req.hari) : PERIODE_ANALISIS[0];
+  const akhir = hariIni_();
+  const awal = geserTanggal_(akhir, -(hari - 1));
+  const baris = bacaKolomRentang_('transaksi_cuci', ['tanggal', 'jenis_layanan', 'waktu_masuk', 'waktu_mulai', 'waktu_selesai'], awal, akhir);
+  const hasil = hitungAnalisis_(baris, awal, akhir, hari);
+  hasil.cuaca = amanCuaca_(function () {
+    const jamCuaca = ss_().getSheetByName('cuaca') ? bacaKolomRentang_('cuaca', ['tanggal', 'jam', 'hujan_mm'], awal, akhir) : [];
+    return bandingCuaca_(baris, jamCuaca, cfg);
+  });
+  return hasil;
+}
+
+function geserTanggal_(tanggal, hari) {
+  const d = new Date(tanggal + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + hari);
+  return d.toISOString().slice(0, 10);
+}
+
+// Beberapa kolom saja, untuk baris dengan tanggal awal..akhir. Yang dibaca utuh hanya kolom tanggal;
+// kolom lain dibaca mulai baris pertama dalam rentang (data ditambah berurutan per hari).
+function bacaKolomRentang_(nama, kolom, awal, akhir) {
+  const sh = sheet_(nama);
+  const ujung = sh.getLastRow();
+  if (ujung < 2) return [];
+  const h = header_(sh);
+  const kTgl = h.indexOf('tanggal');
+  if (kTgl === -1) return [];
+  const tgl = sh.getRange(2, kTgl + 1, ujung - 1, 1).getValues().map(function (r) { return tanggalTeks_(r[0]); });
+  let mulai = -1;
+  for (let i = 0; i < tgl.length; i++) if (tgl[i] >= awal && tgl[i] <= akhir) { mulai = i; break; }
+  if (mulai === -1) return [];
+  const n = tgl.length - mulai;
+  const isi = {};
+  kolom.forEach(function (k) {
+    const j = h.indexOf(k);
+    isi[k] = j === -1 ? [] : sh.getRange(mulai + 2, j + 1, n, 1).getValues().map(function (r) { return r[0]; });
+  });
+  const hasil = [];
+  for (let i = 0; i < n; i++) {
+    const t = tgl[mulai + i];
+    if (!(t >= awal && t <= akhir)) continue;
+    const o = {};
+    kolom.forEach(function (k) { o[k] = k === 'tanggal' ? t : (isi[k][i] === undefined ? '' : isi[k][i]); });
+    hasil.push(o);
+  }
+  return hasil;
+}
+
+function median_(arr) {
+  if (!arr.length) return 0;
+  const a = arr.slice().sort(function (x, y) { return x - y; });
+  const m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+
+function rata_(arr) {
+  return arr.length ? arr.reduce(function (s, x) { return s + x; }, 0) / arr.length : 0;
+}
+
+function satuDesimal_(x) {
+  return Math.round(x * 10) / 10;
+}
+
+function hitungAnalisis_(baris, awal, akhir, hari) {
+  const jumlah = []; // [hari 0=Senin][jam]
+  const hariBuka = [];
+  for (let i = 0; i < 7; i++) {
+    const r = [];
+    for (let j = 0; j < 24; j++) r.push(0);
+    jumlah.push(r);
+    hariBuka.push({});
+  }
+  const mobilHari = [0, 0, 0, 0, 0, 0, 0];
+  const tunggu = [];
+  const tungguJam = {};
+  const cuciJenis = {};
+  const cuciSemua = [];
+  let jamAwal = 24;
+  let jamAkhir = -1;
+
+  baris.forEach(function (b) {
+    const urutHari = (new Date(b.tanggal + 'T00:00:00Z').getUTCDay() + 6) % 7;
+    if (!(urutHari >= 0)) return;
+    hariBuka[urutHari][b.tanggal] = true;
+    mobilHari[urutHari]++;
+    const masuk = waktuMs_(b.waktu_masuk);
+    const mulai = waktuMs_(b.waktu_mulai);
+    const selesai = waktuMs_(b.waktu_selesai);
+    if (!masuk) return;
+    const jam = new Date(masuk + WITA_MS).getUTCHours();
+    jumlah[urutHari][jam]++;
+    jamAwal = Math.min(jamAwal, jam);
+    jamAkhir = Math.max(jamAkhir, jam);
+    if (mulai) {
+      const m = (mulai - masuk) / 60000;
+      if (m >= 0 && m <= MAKS_MENIT_TUNGGU) {
+        tunggu.push(m);
+        (tungguJam[jam] = tungguJam[jam] || []).push(m);
+      }
+    }
+    if (mulai && selesai) {
+      const m = (selesai - mulai) / 60000;
+      if (m > 0 && m <= MAKS_MENIT_CUCI) {
+        const j = String(b.jenis_layanan || 'lainnya');
+        (cuciJenis[j] = cuciJenis[j] || []).push(m);
+        cuciSemua.push(m);
+      }
+    }
+  });
+
+  const jam = [];
+  for (let j = jamAwal; j <= jamAkhir; j++) jam.push(j);
+  let ramai = null;
+  const peta = NAMA_HARI.map(function (nama, i) {
+    const buka = Object.keys(hariBuka[i]).length;
+    const isi = jam.map(function (j) {
+      const v = buka ? satuDesimal_(jumlah[i][j] / buka) : 0;
+      if (v > 0 && (!ramai || v > ramai.rata)) ramai = { hari: nama, jam: j, rata: v };
+      return v;
+    });
+    return { hari: nama, hariBuka: buka, rataMobil: buka ? satuDesimal_(mobilHari[i] / buka) : 0, jam: isi };
+  });
+
+  return {
+    hari: hari,
+    awal: awal,
+    akhir: akhir,
+    jumlahMobil: baris.length,
+    peta: { jam: jam, baris: peta, palingRamai: ramai },
+    tunggu: {
+      jumlah: tunggu.length,
+      median: Math.round(median_(tunggu)),
+      rata: Math.round(rata_(tunggu)),
+      batasLama: MENIT_TUNGGU_LAMA,
+      persenLama: tunggu.length ? Math.round(tunggu.filter(function (m) { return m > MENIT_TUNGGU_LAMA; }).length * 100 / tunggu.length) : 0,
+      perJam: Object.keys(tungguJam).map(Number).sort(function (a, b) { return a - b; }).map(function (j) {
+        return { jam: j, jumlah: tungguJam[j].length, rata: Math.round(rata_(tungguJam[j])) };
+      }),
+    },
+    cuci: {
+      jumlah: cuciSemua.length,
+      median: Math.round(median_(cuciSemua)),
+      perJenis: Object.keys(cuciJenis).map(function (j) {
+        return { jenis: j, jumlah: cuciJenis[j].length, median: Math.round(median_(cuciJenis[j])), rata: Math.round(rata_(cuciJenis[j])) };
+      }).sort(function (a, b) { return b.jumlah - a.jumlah; }),
+    },
+  };
+}
+
+// ============================================================
+// CUACA: diambil otomatis dari Open-Meteo (gratis, tanpa API key). Pegawai tidak mengisi apa pun.
+// ============================================================
+const URL_CUACA_ARSIP = 'https://archive-api.open-meteo.com/v1/archive';
+const URL_CUACA_PRAKIRAAN = 'https://api.open-meteo.com/v1/forecast';
+const HARI_CUACA_TERBARU = 7; // arsip baru lengkap beberapa hari kemudian; hari yang lebih baru diambil dari layanan prakiraan
+const MAKS_HARI_ISI_CUACA = 400; // isi mundur paling jauh sejauh ini
+const KUNCI_CACHE_PRAKIRAAN = 'cuaca_prakiraan';
+const DETIK_CACHE_PRAKIRAAN = 3 * 60 * 60;
+const JAM_BUKA_CUACA = 7; // hujan dihitung dari jam ini sampai jam_tutup
+const HUJAN_GERIMIS_MM = 1; // hujan saat buka di bawah ini dianggap tidak hujan
+const HUJAN_DERAS_MM = 5;
+
+// Jalan tiap pagi lewat pemicu (dipasang oleh setup). Mencatat cuaca kemarin, dan juga tanggal lain yang belum ada
+// (mulai dari transaksi pertama), jadi data lama terisi pada jalan pertama dan hari yang gagal diambil terisi besoknya.
+function ambilCuaca() {
+  const cfg = config_();
+  const toko = lokasiToko_(cfg);
+  if (!toko) {
+    Logger.log('Cuaca tidak diambil: lokasi_lat / lokasi_lng di tab config belum diisi.');
+    return;
+  }
+  tabCuaca_();
+  const ada = {};
+  bacaKolom_('cuaca', 'tanggal').forEach(function (v) { ada[tanggalTeks_(v)] = true; });
+  const hariIni = hariIni_();
+  const kemarin = geserTanggal_(hariIni, -1);
+  let awal = geserTanggal_(hariIni, -HARI_CUACA_TERBARU);
+  bacaKolom_('transaksi_cuci', 'tanggal').forEach(function (v) {
+    const t = tanggalTeks_(v);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t) && t < awal) awal = t;
+  });
+  const paling = geserTanggal_(hariIni, -MAKS_HARI_ISI_CUACA);
+  if (awal < paling) awal = paling;
+
+  const lama = [];
+  const baru = [];
+  const batasBaru = geserTanggal_(hariIni, -HARI_CUACA_TERBARU);
+  for (let t = awal; t <= kemarin; t = geserTanggal_(t, 1)) {
+    if (ada[t]) continue;
+    (t < batasBaru ? lama : baru).push(t);
+  }
+  if (!lama.length && !baru.length) {
+    Logger.log('Cuaca sudah lengkap sampai ' + kemarin + '.');
+    return;
+  }
+
+  let baris = [];
+  const laporan = [];
+  // Tiap pengambilan hanya menyimpan tanggal miliknya: rentang arsip dan prakiraan bisa bertumpuk satu-dua hari
+  const ambil = function (url, param, daftar) {
+    if (!daftar.length) return;
+    try {
+      baris = baris.concat(jamCuacaLengkap_(ambilJamCuaca_(url, toko, param)).filter(function (r) { return daftar.indexOf(r.tanggal) !== -1; }));
+    } catch (err) {
+      laporan.push('Gagal mengambil ' + daftar[0] + ' s/d ' + daftar[daftar.length - 1] + ': ' + err.message);
+    }
+  };
+  ambil(URL_CUACA_ARSIP, { start_date: lama[0], end_date: lama[lama.length - 1] }, lama);
+  ambil(URL_CUACA_PRAKIRAAN, { past_days: HARI_CUACA_TERBARU + 1, forecast_days: 1 }, baru);
+
+  baris.sort(function (a, b) { return a.tanggal.localeCompare(b.tanggal) || a.jam - b.jam; });
+  kunci_(function () { tambahBanyak_('cuaca', baris); });
+  laporan.push(baris.length / 24 + ' hari cuaca dicatat.');
+  Logger.log(laporan.join(' '));
+}
+
+function tabCuaca_() {
+  if (ss_().getSheetByName('cuaca')) return;
+  const sh = ss_().insertSheet('cuaca');
+  sh.getRange(1, 1, 1, TABEL.cuaca.length).setValues([TABEL.cuaca]).setFontWeight('bold');
+  sh.setFrozenRows(1);
+}
+
+// Data per jam dari Open-Meteo (jam lokal WITA): [{ tanggal, jam, hujan_mm, suhu_c, kode_cuaca }]
+function ambilJamCuaca_(url, toko, param) {
+  const q = {
+    latitude: toko.lat, longitude: toko.lng, hourly: 'precipitation,temperature_2m,weather_code', timezone: TZ,
+  };
+  Object.keys(param).forEach(function (k) { q[k] = param[k]; });
+  const alamat = url + '?' + Object.keys(q).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&');
+  const res = UrlFetchApp.fetch(alamat, { muteHttpExceptions: true });
+  let json = null;
+  try { json = JSON.parse(res.getContentText()); } catch (err) { json = null; }
+  if (res.getResponseCode() !== 200 || !json || json.error || !json.hourly || !Array.isArray(json.hourly.time)) {
+    throw new Error((json && json.reason) || ('kode ' + res.getResponseCode()));
+  }
+  const h = json.hourly;
+  return h.time.map(function (w, i) {
+    const angka = function (arr) { const v = arr ? arr[i] : null; return v === null || v === undefined || !isFinite(Number(v)) ? null : Number(v); };
+    return { tanggal: String(w).slice(0, 10), jam: Number(String(w).slice(11, 13)), hujan_mm: angka(h.precipitation), suhu_c: angka(h.temperature_2m), kode_cuaca: angka(h.weather_code) };
+  });
+}
+
+// Hanya tanggal yang ke-24 jamnya punya angka hujan; yang belum lengkap dicoba lagi besok
+function jamCuacaLengkap_(jam) {
+  const per = {};
+  jam.forEach(function (r) { (per[r.tanggal] = per[r.tanggal] || []).push(r); });
+  let hasil = [];
+  Object.keys(per).forEach(function (t) {
+    const r = per[t];
+    if (r.length === 24 && r.every(function (x) { return x.hujan_mm !== null; })) hasil = hasil.concat(r);
+  });
+  return hasil;
+}
+
+function tambahBanyak_(nama, daftar) {
+  if (!daftar.length) return;
+  const sh = sheet_(nama);
+  const h = pastikanKolom_(nama, sh);
+  const teks = KOLOM_TEKS[nama] || [];
+  const baris = sh.getLastRow() + 1;
+  const perlu = baris + daftar.length - 1 - sh.getMaxRows();
+  if (perlu > 0) sh.insertRowsAfter(sh.getMaxRows(), perlu + 100);
+  const format = h.map(function (k) { return teks.indexOf(k) !== -1 ? '@' : formatKolom_(k); });
+  const rng = sh.getRange(baris, 1, daftar.length, h.length);
+  rng.setNumberFormats(daftar.map(function () { return format; }));
+  rng.setValues(daftar.map(function (o) { return h.map(function (k) { return o[k] === undefined || o[k] === null ? '' : o[k]; }); }));
+}
+
+// Prakiraan hari ini & besok, disimpan sebentar supaya layar owner tidak selalu menunggu internet
+function prakiraan_(toko) {
+  const cache = CacheService.getScriptCache();
+  const kunci = KUNCI_CACHE_PRAKIRAAN + '_' + toko.lat + '_' + toko.lng;
+  const ada = cache.get(kunci);
+  if (ada) return JSON.parse(ada);
+  let jam = [];
+  try {
+    jam = ambilJamCuaca_(URL_CUACA_PRAKIRAAN, toko, { past_days: 0, forecast_days: 2 });
+  } catch (err) {
+    console.error(err);
+    cache.put(kunci, '[]', 10 * 60); // jangan mencoba terus kalau layanan sedang menolak
+    return [];
+  }
+  cache.put(kunci, JSON.stringify(jam), DETIK_CACHE_PRAKIRAAN);
+  return jam;
+}
+
+function amanCuaca_(fn) {
+  try {
+    return fn();
+  } catch (err) {
+    console.error(err);
+    return null; // cuaca hanya tambahan: jangan sampai membuat layar owner gagal
+  }
+}
+
+function jamTutupAngka_(cfg) {
+  const j = jamTutupCfg_(cfg);
+  return j ? Number(j[1]) : 17;
+}
+
+// Cuaca satu tanggal: dari tab cuaca kalau sudah tercatat, atau dari prakiraan untuk hari ini & besok
+function cuacaTanggal_(tanggal, cfg) {
+  let jam = ss_().getSheetByName('cuaca') ? bacaTanggal_('cuaca', tanggal) : [];
+  let sumber = 'tercatat';
+  if (jam.length < 24) {
+    const toko = lokasiToko_(cfg);
+    if (!toko || tanggal < hariIni_()) return null;
+    jam = prakiraan_(toko).filter(function (r) { return r.tanggal === tanggal; });
+    sumber = 'prakiraan';
+  }
+  if (!jam.length) return null;
+  return ringkasCuaca_(jam, cfg, sumber);
+}
+
+function ringkasCuaca_(jam, cfg, sumber) {
+  const tutup = jamTutupAngka_(cfg);
+  const perJam = jam.map(function (r) {
+    const angka = function (v) { return v === '' || v === null || v === undefined || !isFinite(Number(v)) ? null : Number(v); };
+    return { jam: Number(r.jam), hujan_mm: angka(r.hujan_mm), suhu_c: angka(r.suhu_c), kode_cuaca: angka(r.kode_cuaca) };
+  }).sort(function (a, b) { return a.jam - b.jam; });
+  const buka = perJam.filter(function (r) { return r.jam >= JAM_BUKA_CUACA && r.jam < tutup; });
+  const hujanBuka = buka.reduce(function (s, r) { return s + (r.hujan_mm || 0); }, 0);
+  const suhu = buka.map(function (r) { return r.suhu_c; }).filter(function (v) { return v !== null; });
+  let deras = null;
+  buka.forEach(function (r) { if ((r.hujan_mm || 0) > 0 && (!deras || r.hujan_mm > deras.hujan_mm)) deras = r; });
+  // Kode paling "berat" saat buka (kode WMO: makin besar makin buruk)
+  const kode = buka.reduce(function (m, r) { return r.kode_cuaca !== null && r.kode_cuaca > m ? r.kode_cuaca : m; }, -1);
+  return {
+    sumber: sumber,
+    jamBuka: JAM_BUKA_CUACA,
+    jamTutup: tutup,
+    hujanBuka: satuDesimal_(hujanBuka),
+    hujanTotal: satuDesimal_(perJam.reduce(function (s, r) { return s + (r.hujan_mm || 0); }, 0)),
+    kelompok: kelompokHujan_(hujanBuka),
+    kode: kode >= 0 ? kode : null,
+    jamDeras: deras ? deras.jam : null,
+    suhuMin: suhu.length ? Math.round(Math.min.apply(null, suhu)) : null,
+    suhuMaks: suhu.length ? Math.round(Math.max.apply(null, suhu)) : null,
+    perJam: perJam.map(function (r) { return { jam: r.jam, hujan: r.hujan_mm === null ? null : satuDesimal_(r.hujan_mm), kode: r.kode_cuaca }; }),
+  };
+}
+
+function kelompokHujan_(mm) {
+  if (mm >= HUJAN_DERAS_MM) return 'hujan';
+  if (mm >= HUJAN_GERIMIS_MM) return 'gerimis';
+  return 'kering';
+}
+
+// Rata-rata mobil per hari buka menurut hujan saat jam buka, dan hari kering pertama setelah hari hujan
+function bandingCuaca_(baris, jamCuaca, cfg) {
+  const tutup = jamTutupAngka_(cfg);
+  const mobil = {};
+  baris.forEach(function (b) { mobil[b.tanggal] = (mobil[b.tanggal] || 0) + 1; });
+  const hujan = {};
+  const hitungJam = {};
+  jamCuaca.forEach(function (r) {
+    const j = Number(r.jam);
+    hitungJam[r.tanggal] = (hitungJam[r.tanggal] || 0) + 1;
+    hujan[r.tanggal] = hujan[r.tanggal] || { buka: 0, total: 0 };
+    const mm = Number(r.hujan_mm) || 0;
+    hujan[r.tanggal].total += mm;
+    if (j >= JAM_BUKA_CUACA && j < tutup) hujan[r.tanggal].buka += mm;
+  });
+  const grup = { kering: [], gerimis: [], hujan: [] };
+  const setelahHujan = [];
+  let hariTanpaCuaca = 0;
+  Object.keys(mobil).sort().forEach(function (t) {
+    if (!hujan[t] || hitungJam[t] < 24) { hariTanpaCuaca++; return; }
+    const k = kelompokHujan_(hujan[t].buka);
+    grup[k].push(mobil[t]);
+    const kemarin = hujan[geserTanggal_(t, -1)];
+    if (k === 'kering' && kemarin && kemarin.total >= HUJAN_DERAS_MM) setelahHujan.push(mobil[t]);
+  });
+  const isi = function (arr) { return { hari: arr.length, rataMobil: satuDesimal_(rata_(arr)) }; };
+  return {
+    hariDenganCuaca: grup.kering.length + grup.gerimis.length + grup.hujan.length,
+    hariTanpaCuaca: hariTanpaCuaca,
+    batasGerimis: HUJAN_GERIMIS_MM,
+    batasHujan: HUJAN_DERAS_MM,
+    kering: isi(grup.kering),
+    gerimis: isi(grup.gerimis),
+    hujan: isi(grup.hujan),
+    keringSetelahHujan: isi(setelahHujan),
+  };
 }
 
 // ============================================================

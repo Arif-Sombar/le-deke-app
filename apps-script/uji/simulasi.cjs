@@ -38,6 +38,8 @@ function buatBackend(pathKode) {
   const props = {};
   const cache = {};
   const drive = {};
+  const fetchDipanggil = [];
+  let jawabFetch = () => null;
   function fmt(d, tz, pola) {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).map((x) => [x.type, x.value]));
     if (pola === 'yyyy-MM-dd HH:mm') return `${p.year}-${p.month}-${p.day} 12:00`;
@@ -79,6 +81,14 @@ function buatBackend(pathKode) {
     ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/UJI/exec' }), getProjectTriggers: () => [], newTrigger: () => { const t = { timeBased: () => t, everyDays: () => t, atHour: () => t, inTimezone: () => t, create: () => t }; return t; } },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ setMimeType: () => ({ isi: s }) }) },
     Logger: { log: () => {} },
+    // Uji mengisi jawabFetch(url) => { kode, isi } untuk meniru layanan cuaca
+    UrlFetchApp: {
+      fetch: (url) => {
+        fetchDipanggil.push(url);
+        const j = jawabFetch(url) || { kode: 500, isi: '' };
+        return { getResponseCode: () => j.kode, getContentText: () => (typeof j.isi === 'string' ? j.isi : JSON.stringify(j.isi)) };
+      },
+    },
   };
   let idN = 0;
   const iter = (arr) => { let i = 0; return { hasNext: () => i < arr.length, next: () => arr[i++] }; };
@@ -107,9 +117,9 @@ function buatBackend(pathKode) {
   }
 
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(pathKode, 'utf8') + '\nthis.__t={setup,doPost,doGet,bersihkanFoto,tutupAksesFotoLama,pindahkanDataUjicoba:typeof pindahkanDataUjicoba=="function"?pindahkanDataUjicoba:null,config_:typeof config_=="function"?config_:null,__drive:DriveApp};', ctx);
+  vm.runInContext(fs.readFileSync(pathKode, 'utf8') + '\nthis.__t={setup,doPost,doGet,bersihkanFoto,tutupAksesFotoLama,ambilCuaca:typeof ambilCuaca=="function"?ambilCuaca:null,pindahkanDataUjicoba:typeof pindahkanDataUjicoba=="function"?pindahkanDataUjicoba:null,config_:typeof config_=="function"?config_:null,__drive:DriveApp};', ctx);
   const G = ctx.__t;
   const post = (body) => JSON.parse(G.doPost({ postData: { contents: JSON.stringify(body) } }).isi);
-  return { G, post, sheets, drive };
+  return { G, ctx, post, sheets, drive, cache, fetchDipanggil, aturFetch: (fn) => { jawabFetch = fn; } };
 }
 module.exports = { buatBackend };
