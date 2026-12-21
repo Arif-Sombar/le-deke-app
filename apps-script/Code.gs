@@ -23,6 +23,8 @@ const PESAN_ERROR_UMUM = 'Terjadi kesalahan di server. Coba lagi sebentar; kalau
 
 // Pembagian tetap: 40% pegawai, 40% owner, 20% kas
 const BAGI = { pegawai: 0.4, owner: 0.4, kas: 0.2 };
+// Gaji bulanan pegawai (jumlah upah harian sebulan) dibulatkan ke kelipatan ini, ke atas atau ke bawah mana yang terdekat
+const KELIPATAN_GAJI = 5000;
 
 const JENIS_LAYANAN = ['full', 'luar_saja', 'bus', 'custom', 'gratis'];
 // Warna mobil untuk ikon di antrian (kunci yang disimpan di Sheets). Sama dengan src/lib/warna.ts
@@ -218,6 +220,7 @@ const AKSI = {
   foto: aksiFoto,
   pajak: aksiPajak,
   pajakPdf: aksiPajakPdf,
+  gaji: aksiGaji,
 };
 
 // ============================================================
@@ -722,6 +725,90 @@ function aksiFoto(req) {
 }
 
 // ============================================================
+// GAJI BULANAN (owner)
+// Upah harian dihitung dengan aturan yang sama seperti di aplikasi (src/lib/upah.ts), dijumlah
+// sebulan, lalu dibulatkan ke kelipatan KELIPATAN_GAJI. Pembulatan hanya di total bulanan.
+// ============================================================
+function aksiGaji(req, cfg) {
+  sesi_(req, 'owner');
+  return hitungGaji_(bulanPajak_(req), cfg);
+}
+
+function hitungGaji_(bulan, cfg) {
+  const cocok = function (t) { return t.slice(0, 7) === bulan; };
+  const perTgl = {};
+  const hari = function (t) { return perTgl[t] || (perTgl[t] = { trx: [], absen: [] }); };
+  bacaRentang_('transaksi_cuci', cocok).forEach(function (t) { hari(tanggalTeks_(t.tanggal)).trx.push(t); });
+  bacaRentang_('absensi', cocok).forEach(function (a) { hari(tanggalTeks_(a.tanggal)).absen.push(a); });
+
+  const data = {};
+  const pegawai = function (username, nama) {
+    if (!data[username]) data[username] = { username: username, nama: nama || username, hari: 0, upah: 0 };
+    if (nama) data[username].nama = nama;
+    return data[username];
+  };
+  // Pegawai aktif tampil walau belum pernah hadir bulan ini
+  baca_('pegawai').forEach(function (p) {
+    const u = String(p.username || '').trim().toLowerCase();
+    if (u && String(p.peran || '').trim().toLowerCase() !== 'owner' && String(p.status || '').trim().toLowerCase() === 'aktif') {
+      pegawai(u, String(p.nama || p.username).trim());
+    }
+  });
+
+  let totalPegawai = 0;
+  Object.keys(perTgl).sort().forEach(function (tgl) {
+    const trx = perTgl[tgl].trx;
+    const absen = petaAbsensi_(perTgl[tgl].absen, tgl, cfg, trx);
+    absen.forEach(function (a) { if (a.waktu_checkin) pegawai(a.username, a.nama).hari++; });
+    const upah = hitungUpah_(trx.map(barisTrx_), absen);
+    Object.keys(upah).forEach(function (u) { pegawai(u).upah += upah[u]; });
+    trx.forEach(function (t) { totalPegawai += Number(t.bagian_pegawai) || 0; });
+  });
+
+  const daftar = Object.keys(data).map(function (u) {
+    const p = data[u];
+    return { username: p.username, nama: p.nama, hari: p.hari, upah: Math.round(p.upah), gaji: bulatkanGaji_(p.upah) };
+  }).sort(function (a, b) { return a.nama.localeCompare(b.nama); });
+  const terbagi = Object.keys(data).reduce(function (s, u) { return s + data[u].upah; }, 0);
+  const bulanKe = Number(bulan.slice(5, 7));
+  return {
+    bulan: bulan,
+    labelBulan: NAMA_BULAN[bulanKe - 1] + ' ' + bulan.slice(0, 4),
+    kelipatan: KELIPATAN_GAJI,
+    berjalan: bulan >= hariIni_().slice(0, 7), // bulan belum selesai: angka masih bisa bertambah
+    pegawai: daftar,
+    totalUpah: daftar.reduce(function (s, p) { return s + p.upah; }, 0),
+    totalGaji: daftar.reduce(function (s, p) { return s + p.gaji; }, 0),
+    tidakTerbagi: Math.round(totalPegawai - terbagi),
+  };
+}
+
+function bulatkanGaji_(n) {
+  return Math.round(n / KELIPATAN_GAJI) * KELIPATAN_GAJI;
+}
+
+// Sama dengan hitungUpahPerPegawai di src/lib/upah.ts: upah per mobil dibagi rata ke pegawai yang
+// sudah check-in sebelum mobil dicatat dan belum pulang (Pulang atau pulang otomatis jam tutup).
+function hitungUpah_(transaksi, absensi) {
+  const hasil = {};
+  transaksi.forEach(function (t) {
+    const waktu = waktuMs_(t.waktu_masuk);
+    if (!waktu) return;
+    const aktif = absensi.filter(function (a) {
+      const masuk = waktuMs_(a.waktu_checkin);
+      if (!masuk) return false;
+      const pulang = a.waktu_checkout || a.pulang_otomatis;
+      const keluar = pulang ? waktuMs_(pulang) : Infinity;
+      return masuk <= waktu && keluar > waktu;
+    });
+    if (aktif.length === 0) return;
+    const bagi = (Number(t.bagian_pegawai) || 0) / aktif.length;
+    aktif.forEach(function (a) { hasil[a.username] = (hasil[a.username] || 0) + bagi; });
+  });
+  return hasil;
+}
+
+// ============================================================
 // PAJAK (PPh Final UMKM, hanya ditampilkan; tidak mengubah bagi hasil)
 // ============================================================
 function aksiPajak(req, cfg) {
@@ -1005,8 +1092,13 @@ function absenSaya_(tanggal, username) {
 
 // cfg dan trx (baris transaksi_cuci tanggal itu) dipakai untuk pulang otomatis
 function absensiTanggal_(tanggal, cfg, trx) {
+  return petaAbsensi_(bacaTanggal_('absensi', tanggal), tanggal, cfg, trx);
+}
+
+// baris = baris tab absensi pada satu tanggal
+function petaAbsensi_(baris, tanggal, cfg, trx) {
   const tutup = jamPulangOtomatis_(tanggal, cfg, trx);
-  return bacaTanggal_('absensi', tanggal)
+  return baris
     .map(function (a) {
       const masuk = waktuMs_(a.waktu_checkin);
       const otomatis = tutup && masuk && masuk < tutup && !waktuTeks_(a.waktu_checkout) ? new Date(tutup).toISOString() : null;
@@ -1301,6 +1393,11 @@ function keObjek_(h, nilai, barisAwal) {
 // Baris dengan tanggal tertentu saja. Yang dibaca utuh hanya kolom tanggal, lalu potongan
 // baris dari kemunculan pertama sampai terakhir tanggal itu (data ditambah berurutan per hari).
 function bacaTanggal_(nama, tanggal) {
+  return bacaRentang_(nama, function (t) { return t === tanggal; });
+}
+
+// Seperti bacaTanggal_, untuk semua tanggal yang cocok (mis. satu bulan)
+function bacaRentang_(nama, cocok) {
   const sh = sheet_(nama);
   const akhir = sh.getLastRow();
   if (akhir < 2) return [];
@@ -1311,13 +1408,13 @@ function bacaTanggal_(nama, tanggal) {
   let awal = -1;
   let ujung = -1;
   tgl.forEach(function (r, i) {
-    if (tanggalTeks_(r[0]) !== tanggal) return;
+    if (!cocok(tanggalTeks_(r[0]))) return;
     if (awal === -1) awal = i;
     ujung = i;
   });
   if (awal === -1) return [];
   const nilai = sh.getRange(awal + 2, 1, ujung - awal + 1, h.length).getValues();
-  return keObjek_(h, nilai, awal + 2).filter(function (o) { return tanggalTeks_(o.tanggal) === tanggal; });
+  return keObjek_(h, nilai, awal + 2).filter(function (o) { return cocok(tanggalTeks_(o.tanggal)); });
 }
 
 function bacaKolom_(nama, kolom) {

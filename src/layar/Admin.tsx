@@ -6,6 +6,7 @@ import { labelJenis, rupiah } from '../lib/harga';
 import { idDrive } from '../lib/foto';
 import { FotoBesar, GambarKecil, Halaman, IkonMobil, KepalaLayar, KotakError, TombolBesar, TombolTeks } from '../komponen';
 import { EVENT_KEMBALI, type PropsLayar } from '../navigasi';
+import KartuGaji from './KartuGaji';
 import KartuPajak from './KartuPajak';
 import KartuLayarPelanggan from './KartuLayarPelanggan';
 
@@ -167,6 +168,7 @@ export default function Admin({ sesi, pengaturan, keluar, pindah }: PropsLayar) 
       ) : (
         <IsiAdmin d={d} mini={mini} bukaFoto={fotoBesar.buka} bagi={pengaturan.bagi ?? BAGI_BAWAAN} />
       )}
+      <KartuGaji bulan={tanggal.slice(0, 7)} muatUlang={muatUlang} />
       <KartuPajak bulan={tanggal.slice(0, 7)} muatUlang={muatUlang} />
       <KartuLayarPelanggan />
       {fotoBesar.id && <FotoBesar src={fotoBesar.src} error={fotoBesar.error} onTutup={fotoBesar.tutup} />}

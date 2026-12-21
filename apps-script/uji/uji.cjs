@@ -253,6 +253,16 @@ cek('nomor antrian = terbesar + 1', r.nomor_antrian === 6, r);
   mobil('2026-01-05T09:30:00Z');                                      // 17:30, lembur
   r = post({ action: 'admin', token: tOwner, tanggal: tgl });
   cek('ada mobil sesudah jam tutup: pulang 1 menit setelah mobil terakhir', r.absensi.find((a) => a.username === 'budi').pulang_otomatis === '2026-01-05T09:31:00.000Z', r.absensi);
+  // gaji bulanan: 11:00 dibagi budi & siti (10.000 + 10.000), 12:00 Rp14.000 dibagi dua (7.000 + 7.000), 17:30 hanya budi (20.000)
+  mobil('2026-01-05T04:00:00Z');
+  sheets.transaksi_cuci.data[sheets.transaksi_cuci.getLastRow() - 1][hT.indexOf('bagian_pegawai')] = 14000;
+  const g = post({ action: 'gaji', token: tOwner, bulan: '2026-01' });
+  const gb = (g.pegawai || []).find((p) => p.username === 'budi'), gs = (g.pegawai || []).find((p) => p.username === 'siti');
+  cek('gaji bulanan: upah dijumlah lalu dibulatkan ke Rp5.000 terdekat',
+    gb && gb.upah === 37000 && gb.gaji === 35000 && gb.hari === 1 && gs.upah === 17000 && gs.gaji === 15000 && g.totalGaji === 50000 && g.kelipatan === 5000 && g.tidakTerbagi === 0 && g.berjalan === false, g);
+  cek('gaji: pembulatan ke atas & ke bawah', G.bulatkanGaji_(37499) === 35000 && G.bulatkanGaji_(37500) === 40000 && G.bulatkanGaji_(2400) === 0, null);
+  cek('gaji: pegawai tidak bisa lihat', !!post({ action: 'gaji', token: tBudi, bulan: '2026-01' }).error);
+  sheets.transaksi_cuci.data.splice(-1, 1);
   cfgRows.push(['jam_tutup', 'Sat Dec 30 1899 18:15:00 GMT+0800', '']);
   r = post({ action: 'admin', token: tOwner, tanggal: tgl });
   cek('jam_tutup berupa nilai jam dari Sheets terbaca', r.absensi.find((a) => a.username === 'budi').pulang_otomatis === '2026-01-05T10:15:00.000Z', r.absensi);
