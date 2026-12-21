@@ -128,7 +128,10 @@ setCfg('omzet_luar_aplikasi', `${bulanIni}=50.000, 1999-01=999`);
 rp = post({ action: 'pajak', token: tOwner, bulan: bulanIni });
 cek('pajak di atas batas bebas', rp.omzet === 220000 && rp.kumulatif === 220000 && rp.pph === 600 && rp.harian.length === 1 && rp.harian[0].mobil === 3, rp);
 const [th, bl] = bulanIni.split('-').map(Number);
-cek('jatuh tempo tanggal 15 bulan berikutnya', rp.jatuhTempo === (bl === 12 ? `${th + 1}-01-15` : `${th}-${String(bl + 1).padStart(2, '0')}-15`), rp.jatuhTempo);
+{
+  const lima15 = bl === 12 ? `${th + 1}-01-15` : `${th}-${String(bl + 1).padStart(2, '0')}-15`;
+  cek('jatuh tempo tanggal 15 bulan berikutnya (atau Senin sesudahnya)', rp.jatuhTempo.slice(0, 8) === lima15.slice(0, 8) && ['15', '16', '17'].includes(rp.jatuhTempo.slice(8)) && new Date(rp.jatuhTempo + 'T00:00:00Z').getUTCDay() % 6 !== 0, rp.jatuhTempo);
+}
 rp = post({ action: 'pajak', token: tOwner, bulan: 'ngawur' });
 cek('bulan tidak valid = bulan ini', rp.bulan === bulanIni, rp.bulan);
 rp = post({ action: 'pajak', token: tBudi });
@@ -143,7 +146,13 @@ cek('arsip pdf di Drive diganti, tidak menumpuk', arsip.length === 2 && arsip.fi
 setCfg('pajak_bebas_omzet', '');
 rp = post({ action: 'pajak', token: tOwner, bulan: bulanIni });
 cek('batas bebas pajak kosong tidak dianggap 0', /pajak_bebas_omzet/.test(rp.error) && rp.pph === undefined, rp);
+setCfg('pajak_bebas_omzet', '100000');
+setCfg('omzet_luar_aplikasi', `${bulanIni} = Rp 50.000; 2026-13=5\n${bulanIni}=salah`);
+rp = post({ action: 'pajak', token: tOwner, bulan: bulanIni });
+cek('omzet luar: "Rp" & titik koma terbaca, isian salah dilaporkan', rp.omzet === 220000 && rp.omzetLuarGagal.length === 2, rp.omzetLuarGagal);
 setCfg('pajak_bebas_omzet', '500000000'); setCfg('omzet_luar_aplikasi', '');
+cek('jatuh tempo pajak Sabtu/Minggu bergeser ke Senin',
+  G.hariKerja_('2026-08-15') === '2026-08-17' && G.hariKerja_('2026-02-15') === '2026-02-16' && G.hariKerja_('2026-01-15') === '2026-01-15', null);
 
 r = post({ action: 'pulang', token: tBudi });
 r = post({ action: 'status', token: tBudi });
@@ -262,6 +271,12 @@ cek('nomor antrian = terbesar + 1', r.nomor_antrian === 6, r);
     gb && gb.upah === 37000 && gb.gaji === 40000 && gb.hari === 1 && gs.upah === 17000 && gs.gaji === 20000 && g.totalGaji === 60000 && g.kelipatan === 5000 && g.tidakTerbagi === 0 && g.berjalan === false, g);
   cek('gaji: selalu dibulatkan ke atas', G.bulatkanGaji_(35000) === 35000 && G.bulatkanGaji_(35001) === 40000 && G.bulatkanGaji_(37500) === 40000 && G.bulatkanGaji_(1) === 5000 && G.bulatkanGaji_(0) === 0 && G.bulatkanGaji_((20000 / 3) * 3 + 1e-9) === 20000, null);
   cek('gaji: pegawai tidak bisa lihat', !!post({ action: 'gaji', token: tBudi, bulan: '2026-01' }).error);
+  // baris absensi dobel (mis. ditambah manual di Sheets) tidak menggandakan upah
+  absen('siti', '2026-01-05T00:30:00Z', '2026-01-05T05:00:00Z');
+  const g2 = post({ action: 'gaji', token: tOwner, bulan: '2026-01' });
+  const gs2 = g2.pegawai.find((p) => p.username === 'siti');
+  cek('absensi dobel: upah & hari hadir tidak dobel', gs2.upah === 17000 && gs2.hari === 1 && g2.tidakTerbagi === 0, g2);
+  sheets.absensi.data.splice(-1, 1);
   sheets.transaksi_cuci.data.splice(-1, 1);
   cfgRows.push(['jam_tutup', 'Sat Dec 30 1899 18:15:00 GMT+0800', '']);
   r = post({ action: 'admin', token: tOwner, tanggal: tgl });
@@ -486,6 +501,8 @@ const D2 = geser(HARI_INI, -2); // hari kering setelah malam hujan, 1 bus jam 14
   G.pindahkanDataUjicoba();
   cek('jalankan ulang aman', n('arsip_ujicoba_transaksi_cuci') === sebelum.t);
   const tOw = post({ action: 'login', username: 'budi', pin: '1234' }).token;
+  const rb = post({ action: 'catatBelanja', token: tOw, kategori: 'Kopi & konsumsi', nominal: 25000, keterangan: 'kopi', foto: FOTO });
+  cek('belanja sebelum check-in ditolak', /belum check-in/.test(rb.error) && n('pengeluaran') === 0, rb);
   const rr = post({ action: 'checkin', token: tOw, lat: -5.1478, lng: 119.4328, foto: FOTO, ...LOK });
   const rc = post({ action: 'catatCuci', token: tOw, plat: 'DH 1 BARU', jenis: 'full', foto: FOTO });
   cek('setelah dipindah: nomor antrian mulai dari 1', rr.ok && rc.nomor_antrian === 1 && rc.tempat === 1, { rr, rc });

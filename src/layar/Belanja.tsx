@@ -39,7 +39,7 @@ export default function Belanja({ pengaturan, pindah }: PropsLayar) {
     setError(null);
     try {
       await panggil('catatBelanja', { idKirim, kategori, nominal: angka, keterangan, foto });
-      pindah({ nama: 'dashboard' });
+      pindah({ nama: 'dashboard', pesan: `Belanja ${rupiah(angka)} tersimpan.` });
     } catch (e) {
       setError(pesanError(e));
       setPending(false);

@@ -1,4 +1,4 @@
-import { Halaman, IkonMobil, LabelStatus, TombolBesar } from '../komponen';
+import { Halaman, IkonMobil, LabelStatus, TombolBesar, TombolTeks } from '../komponen';
 import { nomorDua } from '../lib/antrian';
 import { labelJenis, rupiah } from '../lib/harga';
 import type { HasilCuci, PropsLayar } from '../navigasi';
@@ -30,6 +30,7 @@ export default function Berhasil({ hasil, pindah }: PropsLayar & { hasil: HasilC
         {adaAntrian
           ? <TombolBesar jenis="kedua" onClick={() => pindah({ nama: 'antrian' })}>Lihat antrian</TombolBesar>
           : <TombolBesar jenis="kedua" onClick={() => pindah({ nama: 'dashboard' })}>Kembali ke beranda</TombolBesar>}
+        {adaAntrian && <TombolTeks onClick={() => pindah({ nama: 'dashboard' })}>Kembali ke beranda</TombolTeks>}
       </div>
     </Halaman>
   );

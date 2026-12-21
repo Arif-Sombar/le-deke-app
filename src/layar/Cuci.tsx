@@ -177,14 +177,16 @@ export default function Cuci({ pengaturan, pindah, nomorBerikut }: PropsLayar & 
           {(Object.keys(JENIS_LAYANAN) as JenisLayanan[]).map((k) => {
             const aktif = jenis === k;
             const harga = k === 'custom' || k === 'gratis' ? null : pengaturan.harga[k];
+            // Harga tetap yang belum diisi owner pasti ditolak server, jadi tidak bisa dipilih
+            const belumDiatur = k !== 'custom' && k !== 'gratis' && !(Number(harga) > 0);
             return (
               <button
-                key={k} type="button" onClick={() => setJenis(k)} aria-pressed={aktif}
+                key={k} type="button" onClick={() => setJenis(k)} aria-pressed={aktif} disabled={belumDiatur}
                 className={k === 'gratis' ? 'text-left col-span-2' : 'text-left'}
-                style={{ minHeight: 64, padding: '10px 14px', borderRadius: 16, border: aktif ? '2px solid var(--primary)' : '1px solid var(--border)', background: aktif ? '#EEF3FF' : '#fff' }}
+                style={{ minHeight: 64, padding: '10px 14px', borderRadius: 16, border: aktif ? '2px solid var(--primary)' : '1px solid var(--border)', background: aktif ? '#EEF3FF' : '#fff', opacity: belumDiatur ? 0.5 : 1 }}
               >
                 <div style={{ fontSize: 16, fontWeight: 700, color: aktif ? 'var(--primary)' : 'var(--text)' }}>{JENIS_LAYANAN[k]}</div>
-                <div style={{ fontSize: 13, color: 'var(--text2)' }}>{k === 'gratis' ? 'Rp0, tanpa bagi hasil' : harga ? rupiah(harga) : 'Isi sendiri'}</div>
+                <div style={{ fontSize: 13, color: 'var(--text2)' }}>{k === 'gratis' ? 'Rp0, tanpa bagi hasil' : k === 'custom' ? 'Isi sendiri' : belumDiatur ? 'Harga belum diatur owner' : rupiah(harga!)}</div>
               </button>
             );
           })}

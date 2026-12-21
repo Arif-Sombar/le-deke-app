@@ -231,12 +231,14 @@ function IsiAdmin({ d, mini, bukaFoto, bagi }: {
 
       <div className="flex items-center justify-between gap-3" style={{ background: 'var(--success-bg)', borderRadius: 20, padding: '16px 18px' }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--success)' }}>Saldo kas</div>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--success)' }}>{d.tanggal === d.hariIni ? 'Saldo kas' : 'Saldo kas saat ini'}</div>
           <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--success)' }}>{rupiah(d.saldoKas)}</div>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div style={kecil}>Belanja</div>
-          <div style={{ fontSize: 16, fontWeight: 800 }}>{rupiah(totalBelanja)}</div>
+          <div style={kecil}>Kas masuk {d.tanggal === d.hariIni ? 'hari ini' : 'tanggal ini'}</div>
+          <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--success)' }}>+{rupiah(totalKas)}</div>
+          <div style={{ ...kecil, marginTop: 2 }}>Belanja</div>
+          <div style={{ fontSize: 16, fontWeight: 800 }}>−{rupiah(totalBelanja)}</div>
         </div>
       </div>
 

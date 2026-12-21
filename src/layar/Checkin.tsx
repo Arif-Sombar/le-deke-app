@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { panggil, pesanError } from '../lib/api';
 import { ambilLokasi, jarakMeter, type Lokasi } from '../lib/lokasi';
 import { waktuWitaLengkap } from '../lib/waktu';
-import { AreaFoto, Halaman, KepalaLayar, KotakError, LabelStatus, TombolTeks, TombolUtama } from '../komponen';
+import { AreaFoto, Halaman, KepalaLayar, KotakError, LabelStatus, PetunjukKurang, TombolTeks, TombolUtama } from '../komponen';
 import KameraLangsung from '../KameraLangsung';
 import type { PropsLayar } from '../navigasi';
 
@@ -80,6 +80,10 @@ export default function Checkin({ sesi, pengaturan, pindah, keluar }: PropsLayar
   }
 
   const siap = Boolean(cek?.ok) && Boolean(foto);
+  const kurang = [
+    !mencari && !cek?.ok && 'lokasi di toko (lihat label di atas)',
+    !foto && 'foto stok kopi',
+  ].filter(Boolean) as string[];
   const warna = mencari || !cek ? 'warning' : cek.ok ? 'success' : 'danger';
 
   const teksLabel = mencari ? 'Mencari lokasi...' : locError ? 'Lokasi belum terdeteksi' : cek?.label ?? 'Mencari lokasi...';
@@ -101,6 +105,7 @@ export default function Checkin({ sesi, pengaturan, pindah, keluar }: PropsLayar
 
       <KotakError pesan={error} />
       <TombolUtama siap={siap} pending={pending} onClick={() => void kirim()} teksPending="Memeriksa lokasi...">Mulai kerja</TombolUtama>
+      <PetunjukKurang kurang={siap || pending ? [] : kurang} />
 
       {kamera && (
         <KameraLangsung

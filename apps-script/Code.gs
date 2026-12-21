@@ -642,6 +642,9 @@ function aksiCatatBelanja(req, cfg) {
   cekFoto_(req.foto, 'Foto struk/barang wajib diambil dulu.');
 
   const tanggal = hariIni_();
+  // Uang kas hanya boleh dicatat keluar oleh pegawai yang hadir hari ini (boleh sesudah menekan Pulang)
+  const absen = absenSaya_(tanggal, sesi.username);
+  if (!absen || !absen.waktu_checkin) throw new Gagal('Anda belum check-in hari ini.');
   const id = idKirim_(req);
   if (cariId_('pengeluaran', tanggal, id)) return { ok: true };
 
@@ -1278,9 +1281,14 @@ function hitungPajak_(bulan, cfg) {
       harian[t].omzet += h;
     }
   });
-  String(cfg.omzet_luar_aplikasi || '').split(',').forEach(function (s) {
-    const m = /^\s*(\d{4})-(\d{2})\s*=\s*([\d.]+)\s*$/.exec(s);
-    if (m && m[1] === tahun && Number(m[2]) >= 1 && Number(m[2]) <= 12) luar[Number(m[2]) - 1] += Number(m[3].replace(/\./g, '')) || 0;
+  // "2026-01=12.000.000, 2026-02 = Rp 15.000.000" (pemisah koma, titik koma, atau baris baru).
+  // Isian yang tidak terbaca dilaporkan, supaya omzet tidak diam-diam kurang dihitung.
+  const luarGagal = [];
+  String(cfg.omzet_luar_aplikasi || '').split(/[,;\n]/).forEach(function (s) {
+    if (!s.trim()) return;
+    const m = /^\s*(\d{4})-(\d{1,2})\s*=\s*(?:rp\.?)?\s*(\d{1,3}(?:[.\s]\d{3})+|\d+)\s*$/i.exec(s);
+    if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) { luarGagal.push(s.trim()); return; }
+    if (m[1] === tahun) luar[Number(m[2]) - 1] += Number(m[3].replace(/[.\s]/g, '')) || 0;
   });
 
   const bulanan = [];
@@ -1309,13 +1317,20 @@ function hitungPajak_(bulan, cfg) {
     omzet: ini.omzet,
     kumulatif: kumulatif,
     pph: ini.pph,
-    jatuhTempo: berikut + '-15',
+    jatuhTempo: hariKerja_(berikut + '-15'),
     kodeSetor: KODE_SETOR_PAJAK,
+    omzetLuarGagal: luarGagal,
     bulanan: bulanan,
     harian: Object.keys(harian).sort().map(function (k) { return harian[k]; }),
     rujukan: RUJUKAN_PAJAK,
     dibuat: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') + ' WITA',
   };
+}
+
+// Batas setor yang jatuh pada Sabtu/Minggu bergeser ke Senin (hari libur nasional tidak diketahui aplikasi)
+function hariKerja_(t) {
+  const hari = new Date(t + 'T00:00:00Z').getUTCDay();
+  return hari === 6 ? geserTanggal_(t, 2) : hari === 0 ? geserTanggal_(t, 1) : t;
 }
 
 function tanggalPanjang_(t) {
@@ -1513,7 +1528,16 @@ function absensiTanggal_(tanggal, cfg, trx) {
 // baris = baris tab absensi pada satu tanggal
 function petaAbsensi_(baris, tanggal, cfg, trx) {
   const tutup = jamPulangOtomatis_(tanggal, cfg, trx);
+  // Satu baris per pegawai per hari (baris pertama, sama dengan absenSaya_). Baris dobel (mis. ditambah
+  // manual di Sheets) tidak boleh membuat pegawai mendapat dua bagian upah untuk mobil yang sama.
+  const sudah = {};
   return baris
+    .filter(function (a) {
+      const u = String(a.username || '').trim().toLowerCase();
+      if (!u || sudah[u]) return false;
+      sudah[u] = true;
+      return true;
+    })
     .map(function (a) {
       const masuk = waktuMs_(a.waktu_checkin);
       const otomatis = tutup && masuk && masuk < tutup && !waktuTeks_(a.waktu_checkout) ? new Date(tutup).toISOString() : null;

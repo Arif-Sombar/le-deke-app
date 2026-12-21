@@ -18,6 +18,7 @@ type DataPajak = {
   jatuhTempo: string;
   kodeSetor: string;
   rujukan: string[];
+  omzetLuarGagal?: string[]; // belum ada di deployment lama
 };
 
 const kartu = { background: '#fff', border: '1px solid var(--border)', borderRadius: 16, padding: 16 } as const;
@@ -85,12 +86,17 @@ export default function KartuPajak({ bulan, muatUlang }: { bulan: string; muatUl
           </div>
           <div style={{ fontSize: 12, color: 'var(--text2)' }}>
             {d.pph > 0
-              ? `Setor paling lambat ${labelTanggal(d.jatuhTempo)}, kode billing ${d.kodeSetor} (Coretax).`
+              ? `Setor paling lambat ${labelTanggal(d.jatuhTempo)} (kalau libur nasional, hari kerja berikutnya), kode billing ${d.kodeSetor} (Coretax).`
               : 'Tidak ada yang perlu disetor untuk masa ini.'}
           </div>
           {d.lewatBatasOmzet && (
             <div style={{ fontSize: 12, color: 'var(--danger)', fontWeight: 700, marginTop: 6 }}>
               Omzet tahun ini melewati Rp4,8 miliar: tahun depan tidak bisa lagi memakai tarif final ini.
+            </div>
+          )}
+          {d.omzetLuarGagal && d.omzetLuarGagal.length > 0 && (
+            <div style={{ fontSize: 12, color: 'var(--danger)', fontWeight: 700, marginTop: 6 }}>
+              Isian omzet_luar_aplikasi tidak terbaca dan TIDAK dihitung: {d.omzetLuarGagal.join(' · ')}. Tulis seperti 2026-01=12.000.000
             </div>
           )}
           {(!d.wp.nama || !d.wp.npwp) && (

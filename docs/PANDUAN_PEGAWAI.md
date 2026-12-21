@@ -13,6 +13,7 @@
 
 ## Mobil selesai dicuci
 Buka **Antrian** (dari Beranda atau setelah mencatat mobil), lalu tekan **✓ Selesai** pada tempat cuci yang mobilnya sudah selesai.
+Di Beranda, setiap mobil hari ini diberi label **Antri**, **Dicuci**, atau **Selesai**.
 Mobil berikutnya otomatis masuk ke tempat itu. **Jangan lupa menekan Selesai**: layar pelanggan dan papan TV bergantung pada tombol ini.
 
 ## Belanja dari kas
@@ -21,10 +22,11 @@ Tekan **+ Catat belanja**, lalu isi:
 - **Berapa**: nominal belanja.
 - **Foto struk**: kalau tidak ada struk, foto barangnya.
 
-Lalu tekan **Simpan**.
+Lalu tekan **Simpan**. Belanja yang tersimpan tampil di Beranda pada bagian **Belanja hari ini**.
+Belanja hanya bisa dicatat setelah absen masuk hari itu.
 
 ## Pulang
-Tekan **Saya pulang** di Beranda. Upah dihitung sampai saat itu. Kalau lupa, Anda dianggap pulang pada jam tutup
+Tekan tombol **Saya pulang** di bagian bawah Beranda. Upah dihitung sampai saat itu. Kalau lupa, Anda dianggap pulang pada jam tutup
 (atau sesudah mobil terakhir kalau masih ada mobil setelah jam tutup).
 
 ## Kalau ada masalah

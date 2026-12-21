@@ -124,7 +124,7 @@ export default function App() {
   const props: PropsLayar = { sesi, pengaturan, pindah, keluar };
   switch (layar.nama) {
     case 'checkin': return <Checkin {...props} />;
-    case 'dashboard': return <Dashboard {...props} />;
+    case 'dashboard': return <Dashboard {...props} pesan={layar.pesan} />;
     case 'cuci': return <Cuci {...props} nomorBerikut={layar.nomorBerikut} />;
     case 'berhasil': return <Berhasil {...props} hasil={layar.hasil} />;
     case 'belanja': return <Belanja {...props} />;
