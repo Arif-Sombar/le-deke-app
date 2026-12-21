@@ -140,6 +140,9 @@ cek('pdf pajak', /^%PDF /.test(isiPdf) && isiPdf.includes('Rp600') && isiPdf.inc
 pdf = post({ action: 'pajakPdf', token: tOwner, bulan: bulanIni });
 const arsip = Object.values(drive).filter((f) => f.blob && f.blob.getName && f.blob.getName() === pdf.nama);
 cek('arsip pdf di Drive diganti, tidak menumpuk', arsip.length === 2 && arsip.filter((f) => !f.trashed).length === 1, arsip.length);
+setCfg('pajak_bebas_omzet', '');
+rp = post({ action: 'pajak', token: tOwner, bulan: bulanIni });
+cek('batas bebas pajak kosong tidak dianggap 0', /pajak_bebas_omzet/.test(rp.error) && rp.pph === undefined, rp);
 setCfg('pajak_bebas_omzet', '500000000'); setCfg('omzet_luar_aplikasi', '');
 
 r = post({ action: 'pulang', token: tBudi });
@@ -216,13 +219,20 @@ cek('nomor antrian = terbesar + 1', r.nomor_antrian === 6, r);
   r = post({ action: 'dashboard', token: tSiti });
   cek('dashboard membawa antrian', r.antrian && r.antrian.tempat.length === 2 && r.transaksi.some((t) => t.warna === 'merah' && t.status_cuci === 'selesai'), r.antrian);
   // jumlah tempat bisa diubah owner
+  sheets.config.data.push(['jumlah_tempat', '1', '']);
+  {
+    // mobil di tempat 2 hampir selesai, tapi tempat 2 sudah tidak dipakai: mobil antri menunggu tempat 1
+    const row = sheets.transaksi_cuci.data.find((x, i) => i > 0 && x[h().indexOf('nomor_antrian')] === m2.nomor_antrian && x[h().indexOf('tanggal')]);
+    row[h().indexOf('waktu_mulai')] = new Date(Date.now() - 19 * 60000);
+  }
+  a = post({ action: 'antrian', token: tSiti }).antrian;
+  cek('tempat dikurangi: mobil di tempat 2 tetap tampil', a.tempat.length === 2 && !!a.tempat[1].mobil && a.antri.length === 1, a.tempat);
+  cek('tempat dikurangi: perkiraan tunggu memakai tempat 1 saja', a.antri[0].tungguMenit === 20, a.antri);
+  sheets.config.data.pop();
   sheets.config.data.push(['jumlah_tempat', '3', '']);
   a = post({ action: 'antrian', token: tSiti }).antrian;
-  cek('jumlah tempat dari config', a.tempat.length === 3 && !a.tempat[2].mobil, a.tempat);
-  sheets.config.data.pop();
-  sheets.config.data.push(['jumlah_tempat', '1', '']);
-  a = post({ action: 'antrian', token: tSiti }).antrian;
-  cek('tempat dikurangi: mobil di tempat 2 tetap tampil', a.tempat.length === 2 && !!a.tempat[1].mobil, a.tempat);
+  cek('jumlah tempat dinaikkan: mobil antri langsung masuk tempat 3', a.tempat.length === 3 && a.tempat[2].mobil && a.tempat[2].mobil.nomor === m4.nomor_antrian && a.antri.length === 0, a);
+  cek('jumlah tempat dinaikkan: tercatat di Sheets', nilai(m4.nomor_antrian, 'status_cuci') === 'dicuci' && nilai(m4.nomor_antrian, 'tempat') === 3);
   sheets.config.data.pop();
   // kolom baru ditambahkan otomatis di Sheets lama
   cek('kolom antrian ada', ['warna', 'status_cuci', 'tempat', 'waktu_mulai', 'waktu_selesai', 'selesai_oleh'].every((k) => h().includes(k)), h());
@@ -272,6 +282,10 @@ cek('error internal disamarkan', /Terjadi kesalahan di server/.test(r.error) && 
   const cfg = G.config_();
   cek('config: rupiah bertitik & desimal koma dibaca benar', cfg.harga_full === '60000' && cfg.belanja_maks === '2000000' && cfg.lokasi_lat === '-5.1477' && cfg.pajak_tarif_persen === '0.5', cfg);
   balik.forEach((f) => f());
+  const b3 = [atur('harga_full', 'Rp50.000,00'), atur('harga_bus', '75000,00')];
+  const c3 = G.config_();
+  cek('config: rupiah dengan sen ",00" dibaca benar', c3.harga_full === '50000' && c3.harga_bus === '75000', c3);
+  b3.forEach((f) => f());
   const b2 = [atur('lokasi_lat', '-5.1477, 119.4327'), atur('lokasi_lng', '')];
   const c2 = G.config_();
   cek('config: koordinat ditempel utuh di lokasi_lat dipecah', c2.lokasi_lat === '-5.1477' && c2.lokasi_lng === '119.4327', c2);
